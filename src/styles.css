@@ -7832,6 +7832,7 @@ body.is-dragging-member {
   width: min(94vw, 740px);
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .cloud-setup-box,
@@ -7980,17 +7981,30 @@ body.is-dragging-member {
   gap: 0.45rem;
 }
 
+.cloud-link-actions a {
+  text-decoration: none;
+}
+
 .cloud-qr-wrap {
   flex: 0 0 auto;
-  width: 96px;
-  height: 96px;
-  padding: 5px;
+  width: 112px;
+  height: 112px;
+  padding: 6px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.cloud-qr-wrap svg {
+  width: 100%;
+  height: 100%;
 }
 
 .cloud-reg-list-section {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
 }
 
 .cloud-list-header {
