@@ -51,6 +51,18 @@ function pwaAssetsPlugin() {
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/' : BASE_PATH,
   plugins: [react(), pwaAssetsPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+            return 'firebase-vendor';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.js'],

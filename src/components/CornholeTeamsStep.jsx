@@ -1,6 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { STRINGS, formatCount, PLURALS } from '../strings.sl.js';
 import { getGroupColor } from '../logic/tournament.js';
+import {
+  MUNICIPAL_SOCIETIES,
+  generateAutoTeamName,
+} from '../logic/registrations.js';
 import { ConfirmDialog } from './ConfirmDialog.jsx';
 
 function parseMembersInput(raw) {
@@ -19,29 +23,42 @@ export function CornholeTeamsStep({
   onRemoveTeam,
   onStartTournament,
   onGoToTournament,
+  onOpenCloudModal = null,
 }) {
   const [name, setName] = useState('');
   const [society, setSociety] = useState('');
   const [membersText, setMembersText] = useState('');
+  const [reservesText, setReservesText] = useState('');
   const [error, setError] = useState('');
 
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
   const [editSociety, setEditSociety] = useState('');
   const [editMembersText, setEditMembersText] = useState('');
+  const [editReservesText, setEditReservesText] = useState('');
   const [editError, setEditError] = useState('');
   const [confirmStartOpen, setConfirmStartOpen] = useState(false);
 
   const canAddOrRemove = !readOnly && !started;
   const canEditDetails = !readOnly;
 
+  const autoNamePreview = useMemo(() => {
+    if (!society) return '';
+    return generateAutoTeamName(
+      society,
+      teams.map((t) => t.name)
+    );
+  }, [society, teams]);
+
   function handleAddSubmit(e) {
     e.preventDefault();
     if (!canAddOrRemove) return;
+    const resolvedName = name.trim() || autoNamePreview;
     const outcome = onAddTeam({
-      name,
+      name: resolvedName,
       society,
-      members: parseMembersInput(membersText),
+      members: parseMembersInput(membersText).slice(0, 4),
+      reserves: parseMembersInput(reservesText).slice(0, 2),
     });
     if (!outcome?.ok) {
       setError(
@@ -52,8 +69,8 @@ export function CornholeTeamsStep({
       return;
     }
     setName('');
-    setSociety('');
     setMembersText('');
+    setReservesText('');
     setError('');
   }
 
@@ -62,6 +79,7 @@ export function CornholeTeamsStep({
     setEditName(team.name);
     setEditSociety(team.society || '');
     setEditMembersText((team.members || []).join(', '));
+    setEditReservesText((team.reserves || []).join(', '));
     setEditError('');
   }
 
@@ -71,7 +89,8 @@ export function CornholeTeamsStep({
     const outcome = onUpdateTeam(editingId, {
       name: editName,
       society: editSociety,
-      members: parseMembersInput(editMembersText),
+      members: parseMembersInput(editMembersText).slice(0, 4),
+      reserves: parseMembersInput(editReservesText).slice(0, 2),
     });
     if (!outcome?.ok) {
       setEditError(
@@ -95,6 +114,15 @@ export function CornholeTeamsStep({
           <p className="panel-desc">{STRINGS.cornholeTournament.teamsDescription}</p>
         </div>
         <div className="panel-header-meta">
+          {!readOnly && onOpenCloudModal && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenCloudModal}
+            >
+              ☁️ {STRINGS.cornholeTournament.openCloudRegistrationsBtn}
+            </button>
+          )}
           <span className="count-pill">{formatCount(teams.length, PLURALS.team)}</span>
         </div>
       </div>
@@ -112,6 +140,28 @@ export function CornholeTeamsStep({
         <form className="ch-team-form" onSubmit={handleAddSubmit} noValidate>
           <div className="ch-team-form-grid">
             <div className="ch-form-field">
+              <label htmlFor="ch-team-society" className="field-label">
+                {STRINGS.cornholeTournament.societyLabel}
+              </label>
+              <select
+                id="ch-team-society"
+                className="text-input reg-select"
+                value={society}
+                onChange={(e) => {
+                  setSociety(e.target.value);
+                  if (error) setError('');
+                }}
+              >
+                <option value="">{STRINGS.cornholeTournament.societySelectPlaceholder}</option>
+                {MUNICIPAL_SOCIETIES.map((soc) => (
+                  <option key={soc} value={soc}>
+                    {soc}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="ch-form-field">
               <label htmlFor="ch-team-name" className="field-label">
                 {STRINGS.cornholeTournament.teamNameLabel}
               </label>
@@ -119,7 +169,11 @@ export function CornholeTeamsStep({
                 id="ch-team-name"
                 type="text"
                 className="text-input"
-                placeholder={STRINGS.cornholeTournament.teamNamePlaceholder}
+                placeholder={
+                  autoNamePreview
+                    ? STRINGS.registrationForm.teamNamePlaceholder(autoNamePreview)
+                    : STRINGS.cornholeTournament.teamNamePlaceholder
+                }
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -130,21 +184,6 @@ export function CornholeTeamsStep({
             </div>
 
             <div className="ch-form-field">
-              <label htmlFor="ch-team-society" className="field-label">
-                {STRINGS.cornholeTournament.societyLabel}
-              </label>
-              <input
-                id="ch-team-society"
-                type="text"
-                className="text-input"
-                placeholder={STRINGS.cornholeTournament.societyPlaceholder}
-                value={society}
-                onChange={(e) => setSociety(e.target.value)}
-                autoComplete="off"
-              />
-            </div>
-
-            <div className="ch-form-field ch-form-field-wide">
               <label htmlFor="ch-team-members" className="field-label">
                 {STRINGS.cornholeTournament.membersLabel}
               </label>
@@ -158,7 +197,28 @@ export function CornholeTeamsStep({
                 autoComplete="off"
               />
             </div>
+
+            <div className="ch-form-field">
+              <label htmlFor="ch-team-reserves" className="field-label">
+                {STRINGS.cornholeTournament.reservesLabel}
+              </label>
+              <input
+                id="ch-team-reserves"
+                type="text"
+                className="text-input"
+                placeholder={STRINGS.cornholeTournament.reservesPlaceholder}
+                value={reservesText}
+                onChange={(e) => setReservesText(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
           </div>
+
+          {autoNamePreview && !name.trim() && (
+            <p className="subtle-hint ch-auto-hint">
+              {STRINGS.cornholeTournament.autoTeamNameHint(autoNamePreview)}
+            </p>
+          )}
 
           <div className="ch-team-form-actions">
             {error && <p className="field-error ch-inline-err">{error}</p>}
@@ -212,10 +272,17 @@ export function CornholeTeamsStep({
                       />
                       <input
                         type="text"
-                        className="text-input text-input-sm ch-form-field-wide"
+                        className="text-input text-input-sm"
                         placeholder={STRINGS.cornholeTournament.membersPlaceholder}
                         value={editMembersText}
                         onChange={(e) => setEditMembersText(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="text-input text-input-sm"
+                        placeholder={STRINGS.cornholeTournament.reservesPlaceholder}
+                        value={editReservesText}
+                        onChange={(e) => setEditReservesText(e.target.value)}
                       />
                     </div>
                     {editError && <p className="field-error">{editError}</p>}
@@ -249,6 +316,11 @@ export function CornholeTeamsStep({
                       </div>
                       {team.members && team.members.length > 0 && (
                         <p className="ch-team-members">{team.members.join(' • ')}</p>
+                      )}
+                      {team.reserves && team.reserves.length > 0 && (
+                        <p className="ch-team-members ch-team-reserves">
+                          {STRINGS.cornholeTournament.reservesPrefix}: {team.reserves.join(' • ')}
+                        </p>
                       )}
                     </div>
                     {canEditDetails && (

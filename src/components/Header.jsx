@@ -46,6 +46,8 @@ export function Header({
   onLeaveSpectator,
   onOpenJoinDialog,
   onOpenShareDialog,
+  onOpenCloud = null,
+  cloudSignedIn = false,
   onOpenSettings,
   hostSharingActive,
   hostSpectatorCount,
@@ -234,6 +236,15 @@ export function Header({
                 >
                   <span className="live-dot" aria-hidden="true" />
                   <span>{formatCount(hostSpectatorCount, PLURALS.spectator)}</span>
+                </button>
+              )}
+              {onOpenCloud && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${cloudSignedIn ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={onOpenCloud}
+                >
+                  ☁️ {cloudSignedIn ? STRINGS.cloud.headerButtonSignedIn : STRINGS.cloud.headerButton}
                 </button>
               )}
               <button

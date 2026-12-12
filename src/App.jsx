@@ -51,6 +51,7 @@ import {
   computeCornholeTournamentSummary,
   createInitialCornholeState,
   finalizeCornholeRound,
+  importCornholeRegistrations,
   normalizeCornholeState,
   releaseCornholeMatch,
   removeCornholeTeam,
@@ -70,6 +71,7 @@ import {
   usePrefersReducedMotion,
 } from './motion.js';
 import { useHost, useSpectator } from './hooks/useSharing.js';
+import { useCloudAuth } from './hooks/useCloudAuth.js';
 import { useWakeLock } from './hooks/useWakeLock.js';
 import { useFullscreen } from './hooks/useFullscreen.js';
 import { Header } from './components/Header.jsx';
@@ -95,6 +97,8 @@ import { RenameGroupDialog } from './components/RenameGroupDialog.jsx';
 import { TeamInfoDialog } from './components/TeamInfoDialog.jsx';
 import { StationCounterDialog } from './components/StationCounterDialog.jsx';
 import { TvModeOverlay } from './components/TvModeOverlay.jsx';
+import { PublicRegistrationPage } from './components/PublicRegistrationPage.jsx';
+import { CloudSyncDialog } from './components/CloudSyncDialog.jsx';
 import { Toast } from './components/ConfirmDialog.jsx';
 
 const ANIM_PREF_KEY = 'pgd_trebija_gamenight_anim_v1';
@@ -217,6 +221,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
+  const [cloudInitialTab, setCloudInitialTab] = useState('registrations');
   const [lateArrivalOpen, setLateArrivalOpen] = useState(false);
   const [bonusOpen, setBonusOpen] = useState(false);
   const [renamingGroupId, setRenamingGroupId] = useState(null);
@@ -402,6 +408,7 @@ export function App() {
   // Live sharing hooks (lazy-loads PeerJS only when actively used)
   const hostShare = useHost(hostState || EMPTY_SHARE_FALLBACK);
   const spectator = useSpectator(route.mode === 'watch' ? route.code : null, route.mode === 'watch');
+  const cloudAuth = useCloudAuth();
 
   // Block switching between tournaments while one is actively running or sharing live
   const switchLock = useMemo(
@@ -458,7 +465,9 @@ export function App() {
       ? hostState
       : route.mode === 'watch'
         ? spectator.remoteState
-        : snapshotView.state;
+        : route.mode === 'snapshot'
+          ? snapshotView.state
+          : null;
 
   const handleExportGroupsPdf = useCallback(async () => {
     if (!activeState || !activeState.groups.length) return;
@@ -1250,6 +1259,91 @@ export function App() {
     }
   }
 
+  function handleImportCornholeRegistrations(registrationsList) {
+    if (readOnly || !hostState || !isCornholeMode) return null;
+    const outcome = importCornholeRegistrations(hostState, registrationsList);
+    if (outcome.ok && outcome.addedCount > 0) {
+      setHostState(outcome.nextState);
+    }
+    return outcome;
+  }
+
+  function handleLoadCloudTournament(cloudDoc) {
+    if (route.mode !== 'host' || !cloudDoc?.stateJson) return false;
+    try {
+      const parsed = JSON.parse(cloudDoc.stateJson);
+      const validated = validateSyncState(parsed);
+      if (!validated.valid) {
+        showToast(STRINGS.settings.importError, 'error');
+        return false;
+      }
+
+      const isCh =
+        cloudDoc.typeId === CORNHOLE_TOURNAMENT_TYPE_ID ||
+        validated.state.tournamentTypeId === CORNHOLE_TOURNAMENT_TYPE_ID;
+      const cleanState = isCh
+        ? normalizeCornholeState(validated.state)
+        : {
+            ...validated.state,
+            groups: ensureGroupColors(validated.state.groups),
+          };
+      const typeId = isCh ? CORNHOLE_TOURNAMENT_TYPE_ID : 'game-night';
+      const now = Date.now();
+
+      setWorkspace((prev) => {
+        const exists = prev.tournaments.some((t) => t.id === cloudDoc.id);
+        if (exists) {
+          return {
+            ...prev,
+            tournaments: prev.tournaments.map((t) =>
+              t.id === cloudDoc.id
+                ? {
+                    ...t,
+                    name: cloudDoc.name || t.name,
+                    typeId,
+                    archived: Boolean(cloudDoc.archived),
+                    updatedAt: cloudDoc.updatedAt || now,
+                    state: cleanState,
+                  }
+                : t
+            ),
+            activeTournamentId: cloudDoc.id,
+          };
+        }
+        return {
+          ...prev,
+          tournaments: [
+            {
+              id: cloudDoc.id,
+              name: cloudDoc.name || 'Turnir',
+              typeId,
+              archived: Boolean(cloudDoc.archived),
+              createdAt: cloudDoc.createdAt || now,
+              updatedAt: cloudDoc.updatedAt || now,
+              state: cleanState,
+            },
+            ...prev.tournaments,
+          ],
+          activeTournamentId: cloudDoc.id,
+        };
+      });
+
+      resetTransientTournamentUi(cleanState);
+      setActiveStep(
+        isCh
+          ? chooseBestSpectatorStep({ ...cleanState, tournamentTypeId: typeId })
+          : cleanState.locked
+            ? chooseBestSpectatorStep(cleanState)
+            : 'members'
+      );
+      setCloudOpen(false);
+      return true;
+    } catch {
+      showToast(STRINGS.settings.importError, 'error');
+      return false;
+    }
+  }
+
   // Backup & reset handlers (host only)
   function handleExportJson() {
     if (readOnly) return;
@@ -1468,6 +1562,15 @@ export function App() {
           className={`app-shell ${readOnly ? 'spectator-mode' : ''}`}
           data-reduced-motion={reducedMotion ? 'true' : 'false'}
         >
+      {route.mode === 'register' ? (
+        <main className="main-content">
+          <PublicRegistrationPage
+            eventId={route.eventId}
+            onBackToApp={handleLeaveSpectator}
+          />
+        </main>
+      ) : (
+        <>
       <Header
         mode={route.mode}
         hasActiveTournament={Boolean(activeState)}
@@ -1483,6 +1586,13 @@ export function App() {
         onLeaveSpectator={handleLeaveSpectator}
         onOpenJoinDialog={() => setJoinOpen(true)}
         onOpenShareDialog={() => setShareOpen(true)}
+        onOpenCloud={() => {
+          setCloudInitialTab(
+            isCornholeMode && !activeState?.started ? 'registrations' : 'transfer'
+          );
+          setCloudOpen(true);
+        }}
+        cloudSignedIn={Boolean(cloudAuth.user)}
         onOpenSettings={() => setSettingsOpen(true)}
         hostSharingActive={hostShare.isActive}
         hostSpectatorCount={hostShare.spectatorCount}
@@ -1635,6 +1745,10 @@ export function App() {
                 onRemoveTeam={handleCornholeRemoveTeam}
                 onStartTournament={handleCornholeStart}
                 onGoToTournament={() => setActiveStep('bracket')}
+                onOpenCloudModal={() => {
+                  setCloudInitialTab('registrations');
+                  setCloudOpen(true);
+                }}
               />
             )}
 
@@ -1891,6 +2005,17 @@ export function App() {
             onClose={() => setCreateTournamentOpen(false)}
             onCreate={handleCreateTournament}
           />
+          <CloudSyncDialog
+            open={cloudOpen}
+            initialTab={cloudInitialTab}
+            cloudAuth={cloudAuth}
+            workspace={workspace}
+            activeTournament={activeTournament}
+            onImportRegistrations={handleImportCornholeRegistrations}
+            onLoadCloudTournament={handleLoadCloudTournament}
+            onShowToast={showToast}
+            onClose={() => setCloudOpen(false)}
+          />
           {hostState && (
             <>
               <CornerQrWidget
@@ -1957,6 +2082,8 @@ export function App() {
               />
             </>
           )}
+        </>
+      )}
         </>
       )}
 
