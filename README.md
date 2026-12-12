@@ -1,16 +1,16 @@
-# Gasilski večer iger — PGD Trebija
+# PGD Trebija organizator
 
-Statična spletna aplikacija (React + Vite) za vodenje gasilskega večera iger brez lastnega strežnika. Vsi podatki turnirja se shranjujejo lokalno v brskalniku (`localStorage`), po želji pa lahko voditelj vklopi deljenje stanja v živo za gledalce.
+Statična spletna aplikacija (React + Vite) za organizacijo in vodenje različnih gasilskih turnirjev ter večerov iger brez lastnega strežnika. Vsi podatki turnirjev se shranjujejo lokalno v brskalniku (`localStorage`), po želji pa lahko voditelj vklopi deljenje stanja v živo za gledalce.
 
 ## Funkcionalnosti
 
-- **Člani:** dodajanje, urejanje, brisanje, preprečevanje praznih in podvojenih imen, abecedno razvrščanje po slovenščini.
-- **Igre:** seznam potrjenih iger večera, ki lahko potekajo hkrati na več mizah.
-- **Skupine:** naključno razporejanje s prilagodljivo velikostjo skupine in izbiro za preostale člane (dodatna manjša skupina ali razporeditev v obstoječe), urejanje imen skupin, ročno prestavljanje članov (povleci in spusti na računalniku, meni »Prestavi« na telefonu), dodajanje zamudnikov v obstoječe skupine s prednostjo za nepolne skupine ter animirano razdeljevanje.
-- **Turnir in lestvica:** sistem »vsak z vsakim« (round-robin) za vsako igro, zgornjetrikotne tabele rezultatov (zmaga, izenačenje, poraz, čiščenje), hkratno urejanje vseh iger, lestvica v živo in razčlenitev točk po igrah.
-- **Razrešitev neodločenega izida in slavje:** žreb igre z animiranim bobnom, ločen krog samo med izenačenimi skupinami in celozaslonsko slavje zmagovalca.
-- **Deljenje v živo in posnetek stanja:** 6-mestna koda sobe, QR koda, neposredna povezava za gledalce (`Samo za ogled`) ter statična povezava do posnetka stanja brez spletne povezave v živo.
-- **Orodja:** nastavljivo točkovanje (privzeto 1 / 0,5 / 0), izvoz in uvoz varnostne kopije JSON, ponastavitev turnirja ali vseh podatkov, tiskanje lestvice in stikalo za animacije (spoštuje tudi sistemsko nastavitev `prefers-reduced-motion`).
+- **Pregled več turnirjev in razširljiva struktura vrst:** ustvarjanje, preklapljanje, podvajanje, preimenovanje, arhiviranje in brisanje več turnirjev hkrati. Zgornja vrstica omogoča hitro menjavo med turnirji in jo samodejno zaklene, kadar je eden od turnirjev v teku ali se deli v živo. Prva podprta vrsta je **Večer iger — vsak z vsakim**, arhitektura pa je pripravljena za dodajanje novih vrst (izločilni turnir, skupine + končnica, liga ene igre).
+- **Člani:** seznam članov PGD Trebija s hitrim iskanjem in filtrom (`Vsi` / `Izbrani` / `Neizbrani`), ročno dodajanje, urejanje, brisanje in abecedno razvrščanje po slovenščini.
+- **Igre:** 4 uradne igre PGD Trebija (Cornhole, Beer Pong, Kegljanje, Metanje reševalne vrvi) s kratkimi pravili, dodatne igre po meri ter 2 PDF dokumenta za tisk (celotna pravila s skicami in plakati za postaje).
+- **Skupine:** naključno razporejanje z živahnimi naključnimi barvami ekip, animirana razglasitev ekip, ročno prestavljanje članov, dodajanje zamudnikov in dinamični izvoz skupin v A4 PDF s praznimi vrsticami za dopis zamudnikov.
+- **Turnir, števec postaj in TV način:** sistem »vsak z vsakim«, lestvica v živo, prilagodljivo število rund po igrah, lokalni števec za vsako postajo in celozaslonski **TV način** s samodejnim kroženjem lestvice ter stanja iger.
+- **Razrešitev neodločenega izida in slavje:** žreb, ročna izbira ali glasovanje ekip ter slavnostna razglasitev zmagovalca z gasilsko cevjo in stopničkami.
+- **Deljenje v živo in posnetek stanja:** 6-mestna koda sobe, QR koda, način `Samo za ogled` in statična povezava do posnetka stanja (`#/snapshot/...`).
 
 ---
 
@@ -57,7 +57,7 @@ Po prvem obisku aplikacija predpomni svoj uporabniški vmesnik in ga lahko ponov
 Če aplikacijo gostiš v podmapi (npr. GitHub Pages `/ime-repozitorija/`), nastavi osnovno pot z okoljsko spremenljivko `VITE_BASE` (ali uredi privzeto vrednost v datoteki `vite.config.js`):
 
 ```bash
-VITE_BASE=/gamenight-pgd-trebija/ npm run build
+VITE_BASE=/organizator/ npm run build
 ```
 
 ---
@@ -74,7 +74,7 @@ Projekt že vključuje delovni tok GitHub Actions v `.github/workflows/deploy.ym
 4. Pod razdelkom **Build and deployment** nastavi **Source** na **GitHub Actions**.
 5. Potisni spremembe na vejo `main` (ali v zavihku **Actions** izberi delovni tok **Deploy to GitHub Pages** in klikni **Run workflow**).
 6. Po končani gradnji bo na vrhu strani **Settings → Pages** prikazan javni spletni naslov aplikacije, npr.:
-   `https://<uporabnik>.github.io/gamenight-pgd-trebija/`
+   `https://<uporabnik>.github.io/organizator/`
 
 Ker aplikacija uporablja hash usmerjanje (`#/watch/<KODA>` in `#/snapshot/<PODATKI>`), osveževanje strani in neposredne povezave delujejo brez napak 404 na GitHub Pages.
 

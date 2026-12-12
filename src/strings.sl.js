@@ -61,16 +61,17 @@ export const PLURALS = {
   round: ['runda', 'rundi', 'runde', 'rund'],
   openSlot: ['prosto mesto', 'prosti mesti', 'prosta mesta', 'prostih mest'],
   point: ['točka', 'točki', 'točke', 'točk', 'točke'],
-  round: ['krog', 'kroga', 'krogi', 'krogov'],
   vote: ['glas', 'glasova', 'glasovi', 'glasov'],
   win: ['zmaga', 'zmagi', 'zmage', 'zmag'],
   draw: ['izenačenje', 'izenačenji', 'izenačenja', 'izenačenj'],
+  tournament: ['turnir', 'turnirja', 'turnirji', 'turnirjev'],
 };
 
 export const STRINGS = {
   app: {
-    title: 'Zaključek operative 2026',
+    title: 'PGD Trebija organizator',
     subtitle: 'PGD Trebija',
+    defaultTournamentName: 'Zaključek operative 2026',
     logoAlt: 'Znak PGD Trebija',
     skipToContent: 'Preskoči na vsebino',
   },
@@ -737,6 +738,87 @@ export const STRINGS = {
     targetSizePill: (size) => `Velikost skupine: ${size}`,
     openSlotsPill: (count) => `${formatCount(count, PLURALS.openSlot)} za dopis`,
     pageNumber: (page, total) => `Stran ${page} / ${total}`,
+  },
+
+  tournamentTypes: {
+    'game-night-round-robin': {
+      name: 'Večer iger — vsak z vsakim',
+      shortName: 'Večer iger',
+      description:
+        'Več hkratnih iger na različnih postajah, sistem vsak z vsakim, žreb ekip, lestvica v živo, števec postaj in razglasitev zmagovalca.',
+    },
+    'knockout-bracket': {
+      name: 'Izločilni turnir (drevo)',
+      shortName: 'Izločilni turnir',
+      description:
+        'Klasično turnirsko drevo na izpadanje (npr. Šnops, Pikado, Namizni nogomet) s polfinalom, finalom in tekmo za 3. mesto.',
+    },
+    'groups-playoffs': {
+      name: 'Skupinski del + izločilni boji',
+      shortName: 'Skupine + končnica',
+      description:
+        'Ekipe razdeljene v skupine (A, B, …), nato napredovanje najboljših v četrtfinale, polfinale in finale.',
+    },
+    'single-game-league': {
+      name: 'Liga ene igre',
+      shortName: 'Liga',
+      description:
+        'Turnir ene same igre po sistemu vsak z vsakim z vnosom natančnih rezultatov in točkovne razlike.',
+    },
+    comingSoonBadge: 'Kmalu na voljo',
+    availableBadge: 'Na voljo',
+  },
+
+  hub: {
+    navLabel: 'Navigacija turnirjev',
+    allTournamentsBtn: 'Vsi turnirji',
+    newTournamentBtn: 'Nov turnir',
+    switchLockedInProgress: 'Turnir je v teku — menjava turnirja je zaklenjena do zaključka ali odklepa skupin.',
+    switchLockedSharing: 'Deljenje v živo je aktivno — najprej ustavi deljenje, če želiš zamenjati turnir.',
+    switchLockedShort: 'Menjava zaklenjena (turnir v teku)',
+    switchLockedSharingShort: 'Menjava zaklenjena (deljenje v živo)',
+    heroTitle: 'Pregled turnirjev',
+    heroDescription:
+      'Ustvari, vodi in arhiviraj različne gasilske turnirje ter večere iger. Podatki se hranijo lokalno v brskalniku.',
+    activeHeading: 'Aktivni turnirji',
+    archivedHeading: 'Arhivirani turnirji',
+    noActiveTournaments: 'Trenutno nimaš nobenega aktivnega turnirja. Ustvari prvega zgoraj.',
+    openBtn: 'Odpri',
+    continueBtn: 'Nadaljuj',
+    renameBtn: 'Preimenuj',
+    duplicateBtn: 'Podvoji',
+    archiveBtn: 'Arhiviraj',
+    unarchiveBtn: 'Obnovi',
+    deleteBtn: 'Izbriši',
+    copySuffix: '(kopija)',
+    statusDraft: 'V pripravi',
+    statusInProgress: 'V teku',
+    statusFinished: 'Zaključeno',
+    statusArchived: 'Arhivirano',
+    winnerBadge: (name) => `Zmagovalec: ${name}`,
+    updatedLabel: (dateStr) => `Posodobljeno: ${dateStr}`,
+    inProgressNotice:
+      'Eden od turnirjev je trenutno v teku. Dokler se ne zaključi ali ga ne odkleneš, ustvarjanje in odpiranje drugih turnirjev ostaja zaklenjeno.',
+    createModalTitle: 'Ustvari nov turnir',
+    nameLabel: 'Ime turnirja / dogodka',
+    namePlaceholder: 'Npr. Zaključek operative 2026, Turnir v pikadu …',
+    nameErrorEmpty: 'Vnesi ime turnirja.',
+    typeLabel: 'Izberi vrsto turnirja',
+    typeLockedHint: 'Vrste turnirja ni mogoče spreminjati, ko turnir že poteka.',
+    preloadOfficialLabel: 'Prednaloži 4 uradne igre PGD Trebija (Cornhole, Beer Pong, Kegljanje, Reševalna vrv)',
+    createSubmitBtn: 'Ustvari in odpri',
+    renameModalTitle: 'Preimenuj turnir',
+    renameSaveBtn: 'Shrani ime',
+    confirmDeleteTitle: 'Izbriši turnir?',
+    confirmDeleteBody: (name) =>
+      `Ali res želiš trajno izbrisati turnir »${name}« in vse njegove člane, skupine ter rezultate?`,
+    createdToast: (name) => `Ustvarjen turnir »${name}«.`,
+    duplicatedToast: (name) => `Ustvarjena kopija turnirja »${name}«.`,
+    archivedToast: (name) => `Turnir »${name}« je arhiviran.`,
+    unarchivedToast: (name) => `Turnir »${name}« je obnovljen iz arhiva.`,
+    deletedToast: (name) => `Turnir »${name}« je izbrisan.`,
+    renamedToast: (name) => `Turnir je preimenovan v »${name}«.`,
+    formatsOverviewHeading: 'Podprte in načrtovane vrste turnirjev',
   },
 
   common: {

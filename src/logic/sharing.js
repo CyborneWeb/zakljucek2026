@@ -59,6 +59,14 @@ export function roomCodeToPeerId(code) {
  */
 export function extractSyncState(state) {
   return {
+    tournamentName:
+      typeof state?.tournamentName === 'string' && state.tournamentName.trim()
+        ? state.tournamentName.trim()
+        : undefined,
+    tournamentTypeId:
+      typeof state?.tournamentTypeId === 'string' && state.tournamentTypeId.trim()
+        ? state.tournamentTypeId.trim()
+        : undefined,
     members: Array.isArray(state?.members) ? state.members : [],
     games: Array.isArray(state?.games) ? state.games : [],
     groupSize: Number.isFinite(Number(state?.groupSize)) ? Number(state.groupSize) : 4,

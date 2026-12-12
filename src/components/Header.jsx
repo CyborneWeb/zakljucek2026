@@ -37,6 +37,9 @@ export function FlameIcon({ className = '', animated = false }) {
 
 export function Header({
   mode, // 'host' | 'watch' | 'snapshot'
+  hasActiveTournament = true,
+  activeTournamentName = null,
+  activeTournamentTypeLabel = null,
   snapshotTimeLabel,
   spectatorStatus,
   onRetrySpectator,
@@ -88,7 +91,13 @@ export function Header({
           </div>
           <div className="brand-text">
             <h1 className="brand-title">{STRINGS.app.title}</h1>
-            <span className="brand-subtitle">{STRINGS.app.subtitle}</span>
+            <span className="brand-subtitle">
+              {activeTournamentName
+                ? activeTournamentTypeLabel
+                  ? `${activeTournamentName} • ${activeTournamentTypeLabel}`
+                  : activeTournamentName
+                : STRINGS.app.subtitle}
+            </span>
           </div>
         </div>
 
@@ -188,7 +197,7 @@ export function Header({
               </button>
             )}
 
-            {mode === 'host' && (
+            {mode === 'host' && hasActiveTournament && (
               <button
                 type="button"
                 className="btn btn-accent btn-sm header-share-btn"
@@ -199,7 +208,7 @@ export function Header({
             )}
           </div>
 
-          {onOpenTvMode && (
+          {onOpenTvMode && hasActiveTournament && (
             <button
               type="button"
               className="btn btn-secondary btn-sm tv-mode-btn"
@@ -234,14 +243,16 @@ export function Header({
               >
                 {STRINGS.header.joinSpectator}
               </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={onOpenSettings}
-                aria-label={STRINGS.header.settings}
-              >
-                {STRINGS.header.settings}
-              </button>
+              {hasActiveTournament && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={onOpenSettings}
+                  aria-label={STRINGS.header.settings}
+                >
+                  {STRINGS.header.settings}
+                </button>
+              )}
             </>
           )}
 

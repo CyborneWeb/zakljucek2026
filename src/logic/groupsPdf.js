@@ -379,7 +379,7 @@ function drawPageHeader(ctx, logoImg, stats, pageIndex, totalPages) {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `${STRINGS.app.subtitle.toUpperCase()}  •  ${STRINGS.app.title.toUpperCase()}`,
+      `${STRINGS.app.subtitle.toUpperCase()}  •  ${stats.tournamentName.toUpperCase()}`,
       tx,
       hy + u(3.3)
     );
@@ -442,7 +442,7 @@ function drawPageHeader(ctx, logoImg, stats, pageIndex, totalPages) {
     ctx.font = `600 ${u(1.4)}px "Segoe UI", Arial, sans-serif`;
     ctx.textAlign = 'right';
     ctx.fillText(
-      `${STRINGS.app.subtitle}  •  ${STRINGS.app.title}`,
+      `${STRINGS.app.subtitle}  •  ${stats.tournamentName}`,
       u(100 - MARGIN_X),
       u(7.6)
     );
@@ -469,7 +469,7 @@ function drawPageHeader(ctx, logoImg, stats, pageIndex, totalPages) {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillText(
-    `${STRINGS.app.subtitle}  •  ${STRINGS.app.title}  •  ${STRINGS.groupsPdf.footerLabel}  •  ${stats.dateLabel}`,
+    `${STRINGS.app.subtitle}  •  ${stats.tournamentName}  •  ${STRINGS.groupsPdf.footerLabel}  •  ${stats.dateLabel}`,
     u(MARGIN_X),
     u(PAGE_H_U - 4.7)
   );
@@ -666,7 +666,13 @@ function formatDateSl(date) {
  * @param {{ groups: Array, members: Array, groupSize: number, logoUrl?: string }} params
  * @returns {Promise<Blob>}
  */
-export async function generateGroupsPdfBlob({ groups, members, groupSize, logoUrl }) {
+export async function generateGroupsPdfBlob({
+  groups,
+  members,
+  groupSize,
+  logoUrl,
+  tournamentName,
+}) {
   const entries = buildGroupPdfEntries(groups, members, groupSize);
   const pages = paginateGroupEntries(entries);
   if (pages.length === 0) {
@@ -676,7 +682,9 @@ export async function generateGroupsPdfBlob({ groups, members, groupSize, logoUr
   const logoImg = await loadImage(logoUrl);
   const totalEmptySlots = entries.reduce((sum, e) => sum + e.emptySlots, 0);
   const totalMembers = entries.reduce((sum, e) => sum + e.filledCount, 0);
+  const resolvedName = tournamentName || STRINGS.app.title;
   const stats = {
+    tournamentName: resolvedName,
     groupCount: entries.length,
     memberCount: totalMembers,
     preferredGroupSize: Math.max(1, Math.round(Number(groupSize) || 1)),
@@ -712,7 +720,7 @@ export async function generateGroupsPdfBlob({ groups, members, groupSize, logoUr
   }
 
   const pdfBytes = buildPdfFromJpegPages(jpegPages, {
-    title: STRINGS.groupsPdf.pdfTitle,
+    title: `${resolvedName} — ${STRINGS.groupsPdf.heading} (${STRINGS.app.subtitle})`,
     author: STRINGS.app.subtitle,
   });
 

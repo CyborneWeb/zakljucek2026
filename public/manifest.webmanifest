@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Zaključek operative 2026 — PGD Trebija",
-  "short_name": "Zaključek 2026",
-  "description": "Vodenje gasilskega večera iger PGD Trebija.",
+  "name": "PGD Trebija organizator",
+  "short_name": "PGD organizator",
+  "description": "Organizacija in vodenje gasilskih turnirjev ter večerov iger PGD Trebija.",
   "lang": "sl",
   "start_url": "./",
   "scope": "./",

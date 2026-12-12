@@ -6346,3 +6346,422 @@ body.is-dragging-member {
   align-items: center;
   gap: 0.45rem;
 }
+
+/* ==========================================================================
+   PGD Trebija Organizator — Top Tournament Switcher Navbar & Hub
+   ========================================================================== */
+
+.org-navbar {
+  background: var(--surface-elevated);
+  border-bottom: 1px solid var(--border);
+}
+
+.org-navbar-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.org-nav-home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.org-nav-home-btn:hover:not(:disabled) {
+  border-color: var(--ember);
+  color: var(--text-strong);
+}
+
+.org-nav-home-btn.is-active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red-soft-text);
+}
+
+.org-nav-home-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.org-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+
+.org-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 34px;
+  max-width: 240px;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.org-nav-pill:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.org-nav-pill.is-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.org-nav-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.org-nav-pill-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.org-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.org-status-dot.dot-draft {
+  background: var(--text-dim);
+}
+
+.org-status-dot.dot-in_progress {
+  background: var(--ember);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.25);
+}
+
+.org-status-dot.dot-finished {
+  background: var(--win);
+}
+
+.org-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.org-nav-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  background: var(--red-soft);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: var(--red-soft-text);
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Hub Home Page */
+.hub-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.hub-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.hub-section-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 0.9rem;
+}
+
+.hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.hub-card:hover {
+  border-color: var(--border-strong);
+}
+
+.hub-card-running {
+  border-color: rgba(249, 115, 22, 0.65);
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.25);
+}
+
+.hub-card-archived {
+  opacity: 0.85;
+}
+
+.hub-card-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.hub-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hub-type-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.hub-card-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.hub-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hub-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.hub-status-badge.status-draft {
+  background: var(--subtle-bg);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.hub-status-badge.status-in-progress {
+  background: var(--red-soft);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: var(--red-soft-text);
+}
+
+.hub-status-badge.status-finished {
+  background: var(--win-bg);
+  border-color: var(--win-border);
+  color: var(--win-text);
+}
+
+.hub-status-badge.status-archived {
+  background: var(--subtle-bg);
+  border-color: var(--border);
+  color: var(--text-dim);
+}
+
+.hub-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.hub-card-winner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm);
+  background: var(--gold-soft);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--gold-text);
+  font-size: 0.84rem;
+  font-weight: 700;
+  align-self: flex-start;
+}
+
+.hub-card-meta {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+
+.hub-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+}
+
+.hub-card-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.hub-archive-toggle {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.hub-archive-grid {
+  margin-top: 0.85rem;
+}
+
+/* Tournament Types Registry Grid (Create Modal + Hub Overview) */
+.hub-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.tournament-type-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 0.65rem;
+}
+
+.tournament-type-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface-elevated);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.tournament-type-card.tournament-type-overview {
+  cursor: default;
+}
+
+.tournament-type-card:hover:not(:disabled):not(.tournament-type-overview) {
+  border-color: var(--border-strong);
+}
+
+.tournament-type-card.is-selected {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.tournament-type-card.is-upcoming {
+  opacity: 0.68;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.tournament-type-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.tournament-type-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.tournament-type-name {
+  font-size: 0.92rem;
+  color: var(--text-strong);
+  flex: 1 1 auto;
+}
+
+.tournament-type-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.hub-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--subtle-bg);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hub-checkbox-row input {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+  accent-color: var(--win);
+}
+
+@media (max-width: 639px) {
+  .org-navbar-inner {
+    padding: 0.45rem 0.75rem;
+    gap: 0.45rem;
+  }
+
+  .org-nav-lock-badge span {
+    display: none;
+  }
+}

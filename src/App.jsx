@@ -28,6 +28,21 @@ import {
 } from './logic/sharing.js';
 import { buildPodiumEntries, isResultsSealed } from './logic/podium.js';
 import { openOrDownloadGroupsPdf } from './logic/groupsPdf.js';
+import {
+  LEGACY_STORAGE_KEY,
+  WORKSPACE_STORAGE_KEY,
+  addTournamentToWorkspace,
+  createDefaultWorkspace,
+  createTournamentRecord,
+  deleteTournamentFromWorkspace,
+  duplicateTournamentInWorkspace,
+  getTournamentType,
+  getWorkspaceSwitchLock,
+  migrateLegacyStateToWorkspace,
+  setTournamentArchived,
+  updateTournamentInWorkspace,
+  validateWorkspace,
+} from './logic/workspace.js';
 import stationLogoUrl from './assets/pgd-logo(1).svg';
 import {
   AnimatedNumber,
@@ -38,6 +53,8 @@ import { useHost, useSpectator } from './hooks/useSharing.js';
 import { useWakeLock } from './hooks/useWakeLock.js';
 import { useFullscreen } from './hooks/useFullscreen.js';
 import { Header } from './components/Header.jsx';
+import { TournamentNavbar } from './components/TournamentNavbar.jsx';
+import { TournamentHub, CreateTournamentDialog } from './components/TournamentHub.jsx';
 import { MembersStep } from './components/MembersStep.jsx';
 import { GamesStep } from './components/GamesStep.jsx';
 import { GroupsStep } from './components/GroupsStep.jsx';
@@ -55,11 +72,12 @@ import { StationCounterDialog } from './components/StationCounterDialog.jsx';
 import { TvModeOverlay } from './components/TvModeOverlay.jsx';
 import { Toast } from './components/ConfirmDialog.jsx';
 
-const STORAGE_KEY = 'pgd_trebija_gamenight_state_v1';
 const ANIM_PREF_KEY = 'pgd_trebija_gamenight_anim_v1';
 const WAKE_LOCK_PREF_KEY = 'pgd_trebija_gamenight_wakelock_v1';
 const THEME_PREF_KEY = 'pgd_trebija_gamenight_theme_v1';
 const MY_TEAM_PREF_KEY = 'pgd_trebija_gamenight_my_team_v1';
+
+const EMPTY_SHARE_FALLBACK = createInitialState();
 
 const STEP_ORDER = ['members', 'games', 'groups', 'tournament', 'results'];
 
@@ -73,25 +91,28 @@ const IDLE_SHUFFLE = {
   shuffleKey: 0,
 };
 
-function loadHostState() {
+function loadWorkspace() {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
-    const validated = validateSyncState(parsed);
-    if (!validated.valid) return createInitialState();
-    return {
-      ...validated.state,
-      groups: ensureGroupColors(validated.state.groups),
-      games: validated.state.games.map((g) =>
-        g.id === 'kegljanje-s-cevjo' && g.name === 'Gasilsko kegljanje s cevjo'
-          ? { ...g, name: 'Kegljanje' }
-          : g
-      ),
-    };
+    const raw = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const checked = validateWorkspace(parsed);
+      if (checked.valid) return checked.workspace;
+    }
+    // Seamless one-time migration from legacy single-tournament storage
+    const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacyParsed = JSON.parse(legacyRaw);
+      const migrated = migrateLegacyStateToWorkspace(
+        legacyParsed,
+        STRINGS.app.defaultTournamentName
+      );
+      if (migrated) return migrated;
+    }
   } catch {
-    return createInitialState();
+    // ignore storage parse errors
   }
+  return createDefaultWorkspace(STRINGS.app.defaultTournamentName);
 }
 
 function loadAnimPreference() {
@@ -158,8 +179,9 @@ function chooseBestSpectatorStep(state) {
 
 export function App() {
   const [route, setRoute] = useState(() => parseRouteFromHash(window.location.hash));
-  const [hostState, setHostState] = useState(loadHostState);
+  const [workspace, setWorkspace] = useState(loadWorkspace);
   const [activeStep, setActiveStep] = useState('members');
+  const [createTournamentOpen, setCreateTournamentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -172,6 +194,36 @@ export function App() {
   const [myTeamId, setMyTeamId] = useState(loadMyTeamPreference);
   const [toast, setToast] = useState(null);
 
+  const activeTournament = useMemo(
+    () =>
+      workspace.activeTournamentId
+        ? workspace.tournaments.find((t) => t.id === workspace.activeTournamentId) || null
+        : null,
+    [workspace]
+  );
+
+  const hostState = useMemo(
+    () =>
+      activeTournament
+        ? {
+            ...activeTournament.state,
+            tournamentName: activeTournament.name,
+            tournamentTypeId: activeTournament.typeId,
+          }
+        : null,
+    [activeTournament]
+  );
+
+  const setHostState = useCallback((updater) => {
+    setWorkspace((prev) => {
+      if (!prev.activeTournamentId) return prev;
+      return updateTournamentInWorkspace(prev, prev.activeTournamentId, (trn) => {
+        const nextState = typeof updater === 'function' ? updater(trn.state) : updater;
+        return { ...trn, state: nextState };
+      });
+    });
+  }, []);
+
   const [animationsEnabled, setAnimationsEnabled] = useState(loadAnimPreference);
   const [keepAwakeEnabled, setKeepAwakeEnabled] = useState(loadWakeLockPreference);
   const [theme, setTheme] = useState(loadThemePreference);
@@ -183,11 +235,11 @@ export function App() {
   const shuffleTimersRef = useRef([]);
 
   const [activeSpinEvent, setActiveSpinEvent] = useState(null);
-  const lastSeenSpinRef = useRef(hostState.tieBreakerEvent?.roundId ?? null);
+  const lastSeenSpinRef = useRef(hostState?.tieBreakerEvent?.roundId ?? null);
 
   const [celebrationOpen, setCelebrationOpen] = useState(false);
   const [revealGateDismissed, setRevealGateDismissed] = useState(false);
-  const lastSeenWinnerRef = useRef(hostState.winnerEvent?.timestamp ?? null);
+  const lastSeenWinnerRef = useRef(hostState?.winnerEvent?.timestamp ?? null);
 
   // Snapshot view state (in-memory only)
   const [snapshotView, setSnapshotView] = useState({
@@ -268,14 +320,14 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // Persist ONLY host state to localStorage
+  // Persist multi-tournament workspace to localStorage
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(extractSyncState(hostState)));
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
     } catch {
       // ignore quota errors
     }
-  }, [hostState]);
+  }, [workspace]);
 
   useEffect(() => {
     try {
@@ -316,8 +368,14 @@ export function App() {
   }, [myTeamId]);
 
   // Live sharing hooks (lazy-loads PeerJS only when actively used)
-  const hostShare = useHost(hostState);
+  const hostShare = useHost(hostState || EMPTY_SHARE_FALLBACK);
   const spectator = useSpectator(route.mode === 'watch' ? route.code : null, route.mode === 'watch');
+
+  // Block switching between tournaments while one is actively running or sharing live
+  const switchLock = useMemo(
+    () => getWorkspaceSwitchLock(activeTournament, { hostSharingActive: hostShare.isActive }),
+    [activeTournament, hostShare.isActive]
+  );
 
   // Keep the main host device (and active TV display mode) awake
   const shouldKeepAwake =
@@ -378,12 +436,13 @@ export function App() {
         members: activeState.members,
         groupSize: activeState.groupSize,
         logoUrl: stationLogoUrl,
+        tournamentName: activeState.tournamentName || activeTournament?.name || STRINGS.app.title,
       });
     } catch (err) {
       console.error('Groups PDF export failed:', err);
       showToast(STRINGS.groups.printGroupsPdfError, 'error');
     }
-  }, [activeState, showToast]);
+  }, [activeState, activeTournament?.name, showToast]);
 
   const summary = useMemo(
     () => (activeState ? computeTournamentSummary(activeState) : null),
@@ -1127,6 +1186,112 @@ export function App() {
     setActiveStep('members');
   }
 
+  function resetTransientTournamentUi(nextState = null) {
+    cancelShuffleAnimation();
+    setCelebrationOpen(false);
+    setRevealGateDismissed(false);
+    setActiveSpinEvent(null);
+    setCounterRequest(null);
+    setInspectedTeamId(null);
+    setRenamingGroupId(null);
+    setTvModeOpen(false);
+    lastSeenWinnerRef.current = nextState?.winnerEvent?.timestamp ?? null;
+    lastSeenSpinRef.current = nextState?.tieBreakerEvent?.roundId ?? null;
+  }
+
+  function guardSwitchLocked() {
+    if (!switchLock.locked) return false;
+    showToast(
+      switchLock.reason === 'sharing'
+        ? STRINGS.hub.switchLockedSharing
+        : STRINGS.hub.switchLockedInProgress,
+      'warning'
+    );
+    return true;
+  }
+
+  function handleGoHome() {
+    if (route.mode !== 'host') return;
+    if (workspace.activeTournamentId !== null && guardSwitchLocked()) return;
+    resetTransientTournamentUi(null);
+    setWorkspace((prev) => ({ ...prev, activeTournamentId: null }));
+  }
+
+  function handleSelectTournament(tournamentId) {
+    if (route.mode !== 'host') return;
+    if (tournamentId === workspace.activeTournamentId) return;
+    if (guardSwitchLocked()) return;
+    const target = workspace.tournaments.find((t) => t.id === tournamentId);
+    if (!target) return;
+    resetTransientTournamentUi(target.state);
+    setWorkspace((prev) => ({ ...prev, activeTournamentId: tournamentId }));
+    setActiveStep(target.state.locked ? chooseBestSpectatorStep(target.state) : 'members');
+  }
+
+  function handleOpenCreateTournament() {
+    if (route.mode !== 'host') return;
+    if (guardSwitchLocked()) return;
+    setCreateTournamentOpen(true);
+  }
+
+  function handleCreateTournament({ name, typeId, preloadOfficialGames }) {
+    if (route.mode !== 'host') return;
+    if (guardSwitchLocked()) return;
+    const record = createTournamentRecord({
+      name,
+      typeId,
+      preloadOfficialGames,
+    });
+    resetTransientTournamentUi(record.state);
+    setWorkspace((prev) => addTournamentToWorkspace(prev, record, { openImmediately: true }));
+    setActiveStep('members');
+    showToast(STRINGS.hub.createdToast(record.name), 'success');
+  }
+
+  function handleRenameTournament(tournamentId, nextName) {
+    setWorkspace((prev) =>
+      updateTournamentInWorkspace(prev, tournamentId, (t) => ({ ...t, name: nextName }))
+    );
+    showToast(STRINGS.hub.renamedToast(nextName), 'success');
+  }
+
+  function handleDuplicateTournament(tournamentId) {
+    const src = workspace.tournaments.find((t) => t.id === tournamentId);
+    if (!src) return;
+    setWorkspace((prev) =>
+      duplicateTournamentInWorkspace(prev, tournamentId, STRINGS.hub.copySuffix)
+    );
+    showToast(STRINGS.hub.duplicatedToast(src.name), 'success');
+  }
+
+  function handleArchiveTournament(tournamentId, archived) {
+    const target = workspace.tournaments.find((t) => t.id === tournamentId);
+    if (!target) return;
+    setWorkspace((prev) => setTournamentArchived(prev, tournamentId, archived));
+    showToast(
+      archived ? STRINGS.hub.archivedToast(target.name) : STRINGS.hub.unarchivedToast(target.name),
+      'info'
+    );
+  }
+
+  function handleDeleteTournament(tournamentId) {
+    const target = workspace.tournaments.find((t) => t.id === tournamentId);
+    if (!target) return;
+    setWorkspace((prev) => deleteTournamentFromWorkspace(prev, tournamentId));
+    showToast(STRINGS.hub.deletedToast(target.name), 'info');
+  }
+
+  const activeTournamentName =
+    activeState?.tournamentName || activeTournament?.name || null;
+  const activeTournamentTypeMeta = activeTournament
+    ? getTournamentType(activeTournament.typeId)
+    : activeState?.tournamentTypeId
+      ? getTournamentType(activeState.tournamentTypeId)
+      : null;
+  const activeTournamentTypeLabel = activeTournamentTypeMeta
+    ? STRINGS.tournamentTypes[activeTournamentTypeMeta.id]?.shortName || null
+    : null;
+
   // Podium entries (Top 3 in reveal order: 3rd -> 2nd -> 1st)
   const podiumEntries = useMemo(
     () => (activeState && summary ? buildPodiumEntries(summary, activeState.members) : []),
@@ -1149,6 +1314,9 @@ export function App() {
         >
       <Header
         mode={route.mode}
+        hasActiveTournament={Boolean(activeState)}
+        activeTournamentName={activeTournamentName}
+        activeTournamentTypeLabel={activeTournamentTypeLabel}
         snapshotTimeLabel={
           route.mode === 'snapshot' && snapshotView.timestamp
             ? formatTimeSl(snapshotView.timestamp)
@@ -1172,6 +1340,17 @@ export function App() {
         onOpenTvMode={activeState ? handleOpenTvMode : null}
         reducedMotion={reducedMotion}
       />
+
+      {route.mode === 'host' && (
+        <TournamentNavbar
+          tournaments={workspace.tournaments}
+          activeTournamentId={workspace.activeTournamentId}
+          switchLock={switchLock}
+          onGoHome={handleGoHome}
+          onSelectTournament={handleSelectTournament}
+          onOpenCreateDialog={handleOpenCreateTournament}
+        />
+      )}
 
       {activeState && (
         <nav className="stepper-nav no-print" aria-label={STRINGS.steps.navLabel}>
@@ -1199,6 +1378,20 @@ export function App() {
       )}
 
       <main className="main-content">
+        {/* Multi-tournament Hub home view when host has no open tournament */}
+        {route.mode === 'host' && !activeState && (
+          <TournamentHub
+            tournaments={workspace.tournaments}
+            onOpenTournament={handleSelectTournament}
+            onOpenCreateDialog={handleOpenCreateTournament}
+            onRenameTournament={handleRenameTournament}
+            onDuplicateTournament={handleDuplicateTournament}
+            onArchiveTournament={handleArchiveTournament}
+            onDeleteTournament={handleDeleteTournament}
+            onOpenJoinDialog={() => setJoinOpen(true)}
+          />
+        )}
+
         {/* Live spectator waiting / error / full fallback states before first snapshot */}
         {route.mode === 'watch' && !activeState && (
           <section className="panel spectator-status-panel">
@@ -1472,67 +1665,76 @@ export function App() {
 
       {!readOnly && (
         <>
-          <CornerQrWidget
-            hostShare={hostShare}
-            onOpenShareDialog={() => setShareOpen(true)}
-          />
-          <ShareDialog
-            open={shareOpen}
-            onClose={() => setShareOpen(false)}
-            hostState={hostState}
-            hostShare={hostShare}
-            wakeLock={wakeLock}
-            onToast={showToast}
-          />
           <JoinSpectatorDialog
             open={joinOpen}
             onClose={() => setJoinOpen(false)}
             onJoin={handleJoinSpectator}
           />
-          <LateArrivalDialog
-            open={lateArrivalOpen}
-            onClose={() => setLateArrivalOpen(false)}
-            members={hostState.members}
-            groups={hostState.groups}
-            groupSize={hostState.groupSize}
-            onAddLateMember={handleAddLateMember}
-            onAddLateGroup={handleAddLateGroup}
+          <CreateTournamentDialog
+            open={createTournamentOpen}
+            onClose={() => setCreateTournamentOpen(false)}
+            onCreate={handleCreateTournament}
           />
-          <BonusPointsDialog
-            open={bonusOpen}
-            onClose={() => setBonusOpen(false)}
-            groups={hostState.groups}
-            summary={summary}
-            bonusPoints={hostState.bonusPoints || []}
-            onAddBonus={handleAddBonusPoint}
-            onRemoveBonus={handleRemoveBonusPoint}
-          />
-          <RenameGroupDialog
-            open={Boolean(renamingGroupId)}
-            group={hostState.groups.find((g) => g.id === renamingGroupId) || null}
-            members={hostState.members}
-            onClose={() => setRenamingGroupId(null)}
-            onConfirmRename={handleCommitRenameGroup}
-          />
-          <SettingsDialog
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            scoring={hostState.scoring}
-            onUpdateScoring={(scoring) => setHostState((p) => ({ ...p, scoring }))}
-            games={hostState.games}
-            gameRounds={hostState.gameRounds}
-            onUpdateGameRounds={(gameRounds) => setHostState((p) => ({ ...p, gameRounds }))}
-            animationsEnabled={animationsEnabled}
-            osReducedMotion={osReducedMotion}
-            onToggleAnimations={() => setAnimationsEnabled((v) => !v)}
-            keepAwakeEnabled={keepAwakeEnabled}
-            wakeLock={wakeLock}
-            onToggleKeepAwake={() => setKeepAwakeEnabled((v) => !v)}
-            onExportJson={handleExportJson}
-            onImportJson={handleImportJson}
-            onResetTournament={handleResetTournament}
-            onResetAll={handleResetAll}
-          />
+          {hostState && (
+            <>
+              <CornerQrWidget
+                hostShare={hostShare}
+                onOpenShareDialog={() => setShareOpen(true)}
+              />
+              <ShareDialog
+                open={shareOpen}
+                onClose={() => setShareOpen(false)}
+                hostState={hostState}
+                hostShare={hostShare}
+                wakeLock={wakeLock}
+                onToast={showToast}
+              />
+              <LateArrivalDialog
+                open={lateArrivalOpen}
+                onClose={() => setLateArrivalOpen(false)}
+                members={hostState.members}
+                groups={hostState.groups}
+                groupSize={hostState.groupSize}
+                onAddLateMember={handleAddLateMember}
+                onAddLateGroup={handleAddLateGroup}
+              />
+              <BonusPointsDialog
+                open={bonusOpen}
+                onClose={() => setBonusOpen(false)}
+                groups={hostState.groups}
+                summary={summary}
+                bonusPoints={hostState.bonusPoints || []}
+                onAddBonus={handleAddBonusPoint}
+                onRemoveBonus={handleRemoveBonusPoint}
+              />
+              <RenameGroupDialog
+                open={Boolean(renamingGroupId)}
+                group={hostState.groups.find((g) => g.id === renamingGroupId) || null}
+                members={hostState.members}
+                onClose={() => setRenamingGroupId(null)}
+                onConfirmRename={handleCommitRenameGroup}
+              />
+              <SettingsDialog
+                open={settingsOpen}
+                onClose={() => setSettingsOpen(false)}
+                scoring={hostState.scoring}
+                onUpdateScoring={(scoring) => setHostState((p) => ({ ...p, scoring }))}
+                games={hostState.games}
+                gameRounds={hostState.gameRounds}
+                onUpdateGameRounds={(gameRounds) => setHostState((p) => ({ ...p, gameRounds }))}
+                animationsEnabled={animationsEnabled}
+                osReducedMotion={osReducedMotion}
+                onToggleAnimations={() => setAnimationsEnabled((v) => !v)}
+                keepAwakeEnabled={keepAwakeEnabled}
+                wakeLock={wakeLock}
+                onToggleKeepAwake={() => setKeepAwakeEnabled((v) => !v)}
+                onExportJson={handleExportJson}
+                onImportJson={handleImportJson}
+                onResetTournament={handleResetTournament}
+                onResetAll={handleResetAll}
+              />
+            </>
+          )}
         </>
       )}
 

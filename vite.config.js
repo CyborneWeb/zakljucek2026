@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 // Base path for GitHub Pages deployment under /<repo-name>/.
 // Override via VITE_BASE env variable (set automatically in .github/workflows/deploy.yml),
 // or edit the fallback string below to match your repository name.
-const BASE_PATH = process.env.VITE_BASE || '/gamenight-pgd-trebija/';
+const BASE_PATH = process.env.VITE_BASE || '/organizator/';
 
 function pwaAssetsPlugin() {
   return {

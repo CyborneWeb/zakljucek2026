@@ -33,6 +33,7 @@ export function TvModeOverlay({
   const [intervalMs, setIntervalMs] = useState(MOTION_TIMINGS.tvSlideIntervalMs);
   const [clockText, setClockText] = useState(() => formatClockSl(new Date()));
 
+  const displayTitle = state?.tournamentName || STRINGS.app.title;
   const groups = state?.groups || [];
   const games = state?.games || [];
   const results = state?.results || {};
@@ -169,9 +170,9 @@ export function TvModeOverlay({
             <StationLogo className="tv-brand-logo" />
           </div>
           <div className="tv-brand-meta">
-            <div className="tv-brand-title">{STRINGS.app.title}</div>
+            <div className="tv-brand-title">{displayTitle}</div>
             <div className="tv-brand-sub">
-              <span>{STRINGS.app.subtitle}</span>
+              <span>{STRINGS.app.title}</span>
               {shareCode && (
                 <span className="tv-live-pill">
                   <span className="live-dot" aria-hidden="true" />
@@ -283,7 +284,7 @@ export function TvModeOverlay({
           {activeSlide.type === 'standby' && (
             <div className="tv-center-card">
               <p className="tv-eyebrow">{STRINGS.tvMode.standbyEyebrow}</p>
-              <h2 className="tv-hero-title">{STRINGS.app.title}</h2>
+              <h2 className="tv-hero-title">{displayTitle}</h2>
               <p className="tv-hero-sub">{STRINGS.tvMode.standbyHint}</p>
               <div className="tv-standby-stats">
                 <div className="tv-stat-box">
@@ -569,7 +570,7 @@ export function TvModeOverlay({
                         </div>
                       ) : prog.complete ? (
                         <div className="tv-station-done-tag">
-                          ✓ {STRINGS.tournament.allDoneBadge}
+                          ✓ {STRINGS.tournament.allPlayedBadge}
                         </div>
                       ) : null}
                     </div>
@@ -609,7 +610,7 @@ export function TvModeOverlay({
                     </span>
                     {prog.complete && (
                       <span className="mini-badge badge-done">
-                        {STRINGS.tournament.allDoneBadge}
+                        {STRINGS.tournament.allPlayedBadge}
                       </span>
                     )}
                   </div>
