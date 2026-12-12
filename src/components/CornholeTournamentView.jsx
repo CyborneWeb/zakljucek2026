@@ -388,30 +388,6 @@ export function CornholeTournamentView({
 
   return (
     <div className="ch-tournament-layout">
-      {/* 1. Multi-level Tournament Tree */}
-      <section className="panel">
-        <div className="panel-header">
-          <div>
-            <h2 className="panel-title">{STRINGS.cornholeTournament.treeHeading}</h2>
-            <p className="panel-desc">{STRINGS.cornholeTournament.treeSubtitle}</p>
-          </div>
-          <div className="panel-header-meta">
-            <span className="count-pill">
-              {STRINGS.tournament.progressLabel(
-                summary.totalPlayedMatches,
-                summary.totalScheduledMatches
-              )}
-            </span>
-          </div>
-        </div>
-
-        <CornholeTreeVisualization
-          summary={summary}
-          selectedRoundId={viewedRoundSummary.roundId}
-          onSelectRound={setSelectedRoundId}
-        />
-      </section>
-
       {/* Past-round banner when inspecting an earlier level */}
       {isViewingPast && activeRound && (
         <div className="notice notice-info notice-flex">
@@ -426,9 +402,36 @@ export function CornholeTournamentView({
         </div>
       )}
 
-      {/* 2. Active Round Workspace: Remaining Matches + Round Standings */}
-      <div className="ch-round-grid">
-        <div className="ch-round-main">
+      {/* Side-by-side split: narrower Tournament Tree on the left, Active Round Workspace on the right */}
+      <div className="ch-main-split">
+        {/* 1. Multi-level Tournament Tree */}
+        <div className="ch-tree-column">
+          <section className="panel ch-tree-panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="panel-title">{STRINGS.cornholeTournament.treeHeading}</h2>
+                <p className="panel-desc">{STRINGS.cornholeTournament.treeSubtitle}</p>
+              </div>
+              <div className="panel-header-meta">
+                <span className="count-pill">
+                  {STRINGS.tournament.progressLabel(
+                    summary.totalPlayedMatches,
+                    summary.totalScheduledMatches
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <CornholeTreeVisualization
+              summary={summary}
+              selectedRoundId={viewedRoundSummary.roundId}
+              onSelectRound={setSelectedRoundId}
+            />
+          </section>
+        </div>
+
+        {/* 2. Active Round Workspace: Remaining Matches, Decision / Tie-Breaker & Round Standings */}
+        <div className="ch-workspace-column">
           {/* Remaining Matches Panel */}
           <section className="panel">
             <div className="panel-header">
@@ -850,10 +853,8 @@ export function CornholeTournamentView({
               )}
             </section>
           )}
-        </div>
 
-        {/* Right Sidebar: Current Round Standings */}
-        <aside className="ch-round-sidebar">
+          {/* Current Round Standings */}
           <div className="leaderboard-card">
             <div className="leaderboard-header">
               <h3 className="leaderboard-title">{STRINGS.cornholeTournament.standingsHeading}</h3>
@@ -919,7 +920,7 @@ export function CornholeTournamentView({
               </table>
             </div>
           </div>
-        </aside>
+        </div>
       </div>
 
       {/* Match result picker modal */}

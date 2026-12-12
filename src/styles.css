@@ -7082,28 +7082,59 @@ body.is-dragging-member {
   color: var(--text-muted);
 }
 
-/* Active Round Grid */
-.ch-round-grid {
+/* Active Tournament Side-by-Side Split */
+.ch-main-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.08fr);
   gap: 1.1rem;
   align-items: start;
 }
 
-.ch-round-main {
+.ch-tree-column,
+.ch-workspace-column {
   display: flex;
   flex-direction: column;
   gap: 1.1rem;
   min-width: 0;
 }
 
-.ch-round-sidebar {
-  min-width: 0;
+/* Compact tree sizing inside the narrower split column (TV mode stays spacious) */
+.ch-tree-panel .ch-tree-level {
+  padding: 0.7rem 0.75rem;
+  gap: 0.5rem;
+}
+
+.ch-tree-panel .ch-tree-level-title {
+  font-size: 0.92rem;
+}
+
+.ch-tree-panel .ch-tree-nodes {
+  gap: 0.45rem;
+}
+
+.ch-tree-panel .ch-tree-node {
+  min-width: 118px;
+  max-width: 176px;
+  padding: 0.42rem 0.58rem;
+  gap: 0.16rem;
+}
+
+.ch-tree-panel .ch-tree-node.node-placeholder {
+  min-width: 96px;
+}
+
+.ch-tree-panel .ch-tree-node-name,
+.ch-tree-panel .ch-tree-node-pts {
+  font-size: 0.84rem;
+}
+
+.ch-tree-panel .ch-tree-connector-line {
+  height: 12px;
 }
 
 .ch-remaining-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 0.65rem;
 }
 
@@ -7446,8 +7477,8 @@ body.is-dragging-member {
   white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .ch-round-grid {
+@media (max-width: 960px) {
+  .ch-main-split {
     grid-template-columns: 1fr;
   }
 }
