@@ -402,6 +402,10 @@ export function parseRouteFromHash(hash) {
   if (snapMatch) {
     return { mode: 'snapshot', data: snapMatch[1] };
   }
+  const registerMatch = clean.match(/^\/(?:prijava|register)\/([^/?#]+)/i);
+  if (registerMatch) {
+    return { mode: 'register', eventId: decodeURIComponent(registerMatch[1]).trim() };
+  }
   return { mode: 'host' };
 }
 

@@ -1,0 +1,129 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // NASTAVITEV ORGANIZATORJEV
+    // V spodnji seznam vpiši e-poštne naslove organizatorjev (z malimi črkami),
+    // ki se lahko prijavijo z Google računom ali e-pošto/geslom.
+    // Druga možnost: ustvari dokument v zbirki /organizers/{email} v konzoli.
+    // =========================================================================
+    function isOrganizer() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && (
+          request.auth.token.email.lower() in [
+            // 'tvoj.email@gmail.com',
+            // 'organizator@pgd-trebija.si'
+          ]
+          || exists(/databases/$(database)/documents/organizers/$(request.auth.token.email.lower()))
+        );
+    }
+
+    function isEventOpen(eventId) {
+      return exists(/databases/$(database)/documents/registrationEvents/$(eventId))
+        && get(/databases/$(database)/documents/registrationEvents/$(eventId)).data.open == true;
+    }
+
+    function isAllowedSociety(soc) {
+      return soc in [
+        'Trebija',
+        'Sovodenj',
+        'Gorenja vas',
+        'Lučine',
+        'Javorje',
+        'Poljane',
+        'Hotavlje'
+      ];
+    }
+
+    function isValidPublicTeam(data) {
+      return data.keys().hasAll(['teamName', 'society', 'createdAt'])
+        && data.keys().hasOnly([
+          'teamName',
+          'society',
+          'autoNamed',
+          'membersCount',
+          'reservesCount',
+          'createdAt'
+        ])
+        && data.teamName is string
+        && data.teamName.size() >= 1
+        && data.teamName.size() <= 80
+        && data.society is string
+        && isAllowedSociety(data.society);
+    }
+
+    function isValidPrivateRegistration(data) {
+      return data.keys().hasAll([
+          'teamName',
+          'society',
+          'members',
+          'reserves',
+          'leaderName',
+          'contactPhone',
+          'contactEmail',
+          'notes',
+          'createdAt'
+        ])
+        && data.teamName is string
+        && data.teamName.size() >= 1
+        && data.teamName.size() <= 80
+        && data.society is string
+        && isAllowedSociety(data.society)
+        && data.members is list
+        && data.members.size() >= 1
+        && data.members.size() <= 4
+        && data.reserves is list
+        && data.reserves.size() <= 2
+        && data.leaderName is string
+        && data.leaderName.size() >= 1
+        && data.leaderName.size() <= 100
+        && data.contactPhone is string
+        && data.contactPhone.size() <= 40
+        && data.contactEmail is string
+        && data.contactEmail.size() <= 120
+        && (data.contactPhone.size() >= 5 || data.contactEmail.size() >= 5)
+        && data.notes is string
+        && data.notes.size() <= 500;
+    }
+
+    // Seznam dovoljenih organizatorjev (urejaš samo v Firebase Console)
+    match /organizers/{email} {
+      allow read: if request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == email;
+      allow write: if false;
+    }
+
+    // Javni dogodki za spletne prijave ekip (npr. #/prijava/<eventId>)
+    match /registrationEvents/{eventId} {
+      allow read: if true;
+      allow write: if isOrganizer();
+
+      // Javni seznam prijavljenih imen ekip in društev (brez kontaktnih podatkov!)
+      match /publicTeams/{regId} {
+        allow read: if true;
+        allow create: if isEventOpen(eventId) && isValidPublicTeam(request.resource.data);
+        allow update, delete: if isOrganizer();
+      }
+
+      // Celotne prijave (člani, rezerve, kontakt vodje, opombe) — berljive SAMO organizatorju!
+      match /registrations/{regId} {
+        allow create: if isEventOpen(eventId) && isValidPrivateRegistration(request.resource.data);
+        allow read, update, delete: if isOrganizer();
+      }
+    }
+
+    // Varnostne kopije in prenos turnirjev med računalniki — SAMO za organizatorja
+    match /cloudTournaments/{docId} {
+      allow read, write: if isOrganizer();
+    }
+
+    // Privzeto zavrni vse ostalo
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -93,6 +93,10 @@ export function normalizeCornholeState(raw) {
         members: Array.isArray(t.members)
           ? t.members.map((m) => normalizeName(m)).filter(Boolean)
           : [],
+        reserves: Array.isArray(t.reserves)
+          ? t.reserves.map((m) => normalizeName(m)).filter(Boolean)
+          : [],
+        registrationId: typeof t.registrationId === 'string' ? t.registrationId : null,
         color: t.color,
       }))
   );
@@ -148,7 +152,11 @@ export function normalizeCornholeState(raw) {
 /**
  * Add a team manually before the tournament starts.
  */
-export function addCornholeTeam(state, { name, society = '', members = [] }) {
+export function addCornholeTeam(
+  state,
+  { name, society = '', members = [], reserves = [], registrationId = null }
+) {
+  if (state.started) return { ok: false, error: 'already_started' };
   const cleanName = normalizeName(name);
   if (!cleanName) return { ok: false, error: 'empty_name' };
 
@@ -161,11 +169,17 @@ export function addCornholeTeam(state, { name, society = '', members = [] }) {
     .map((m) => normalizeName(m))
     .filter(Boolean);
 
+  const cleanReserves = (Array.isArray(reserves) ? reserves : [])
+    .map((m) => normalizeName(m))
+    .filter(Boolean);
+
   const team = {
     id: createId('team'),
     name: cleanName,
     society: normalizeName(society),
     members: cleanMembers,
+    reserves: cleanReserves,
+    registrationId: typeof registrationId === 'string' ? registrationId : null,
     color: pickNextTeamColor(state.teams || []),
   };
 
@@ -180,9 +194,54 @@ export function addCornholeTeam(state, { name, society = '', members = [] }) {
 }
 
 /**
- * Update an existing team's name, society, or members.
+ * Import an array of online registration records into a Cornhole tournament's team list,
+ * skipping any already-imported registration or duplicate team name.
  */
-export function updateCornholeTeam(state, teamId, { name, society = '', members = [] }) {
+export function importCornholeRegistrations(state, registrations = []) {
+  if (state.started) {
+    return { ok: false, addedCount: 0, skippedCount: registrations.length, nextState: state };
+  }
+  let nextState = state;
+  let addedCount = 0;
+  let skippedCount = 0;
+
+  for (const reg of registrations) {
+    if (!reg || !reg.teamName) {
+      skippedCount += 1;
+      continue;
+    }
+    const alreadyById =
+      reg.id && (nextState.teams || []).some((t) => t.registrationId && t.registrationId === reg.id);
+    if (alreadyById) {
+      skippedCount += 1;
+      continue;
+    }
+    const res = addCornholeTeam(nextState, {
+      name: reg.teamName,
+      society: reg.society || '',
+      members: reg.members || [],
+      reserves: reg.reserves || [],
+      registrationId: reg.id || null,
+    });
+    if (res.ok) {
+      nextState = res.nextState;
+      addedCount += 1;
+    } else {
+      skippedCount += 1;
+    }
+  }
+
+  return { ok: true, addedCount, skippedCount, nextState };
+}
+
+/**
+ * Update an existing team's name, society, members, or reserves.
+ */
+export function updateCornholeTeam(
+  state,
+  teamId,
+  { name, society = '', members = [], reserves = undefined }
+) {
   const cleanName = normalizeName(name);
   if (!cleanName) return { ok: false, error: 'empty_name' };
 
@@ -195,13 +254,24 @@ export function updateCornholeTeam(state, teamId, { name, society = '', members 
     .map((m) => normalizeName(m))
     .filter(Boolean);
 
+  const hasReservesArg = Array.isArray(reserves);
+  const cleanReserves = hasReservesArg
+    ? reserves.map((m) => normalizeName(m)).filter(Boolean)
+    : null;
+
   return {
     ok: true,
     nextState: {
       ...state,
       teams: (state.teams || []).map((t) =>
         t.id === teamId
-          ? { ...t, name: cleanName, society: normalizeName(society), members: cleanMembers }
+          ? {
+              ...t,
+              name: cleanName,
+              society: normalizeName(society),
+              members: cleanMembers,
+              reserves: hasReservesArg ? cleanReserves : t.reserves || [],
+            }
           : t
       ),
     },
