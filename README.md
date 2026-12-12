@@ -94,3 +94,13 @@ Ker aplikacija uporablja hash usmerjanje (`#/watch/<KODA>` in `#/snapshot/<PODAT
 - **Potrebna je internetna povezava:** vse naprave (voditelj in gledalci) potrebujejo dostop do interneta za vzpostavitev WebRTC povezave prek javnega signalnega strežnika PeerJS. Brez vklopa deljenja aplikacija deluje popolnoma brez povezave (offline).
 - **Omejitev števila gledalcev:** največ **30 hkratnih gledalcev** na eno sobo, da naprava voditelja ostane odzivna.
 - **Stroga mobilna omrežja ali požarni zidovi:** nekatera omrežja blokirajo neposredne povezave WebRTC. V takem primeru v pogovornem oknu **Deli** uporabi gumb **Kopiraj povezavo do posnetka**, ki trenutno stanje stisne neposredno v URL (`#/snapshot/...`) in deluje povsod brez povezave v živo.
+
+---
+
+## Spletne prijave ekip in prenos turnirjev (Firebase Firestore — neobvezno)
+
+Aplikacija deluje popolnoma samostojno in brez povezave v lokalni shrambi (`localStorage`). Po želji jo lahko povežeš z brezplačnim projektom **Firebase (Spark paket)** za:
+- **Javne spletne prijave ekip** (`#/prijava/<oznaka>`) za vseh 7 društev v občini (Trebija, Sovodenj, Gorenja vas, Lučine, Javorje, Poljane, Hotavlje), s samodejnim poimenovanjem ekip (npr. `Trebija 1`, `Trebija 2`), do 4 člani in 2 rezervama ter zasebnim kontaktom vodje in opombami (vidno samo organizatorju).
+- **Enostaven prenos in varnostno kopijo turnirjev med računalniki** (gumb **☁️ Oblak** v glavi aplikacije, prijava z Google računom ali e-pošto/geslom).
+
+Podrobna navodila po korakih so v datoteki [`FIREBASE_SETUP.md`](./FIREBASE_SETUP.md), varnostna pravila pa v [`firestore.rules`](./firestore.rules).
