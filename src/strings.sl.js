@@ -65,6 +65,7 @@ export const PLURALS = {
   win: ['zmaga', 'zmagi', 'zmage', 'zmag'],
   draw: ['izenačenje', 'izenačenji', 'izenačenja', 'izenačenj'],
   tournament: ['turnir', 'turnirja', 'turnirji', 'turnirjev'],
+  team: ['ekipa', 'ekipi', 'ekipe', 'ekip'],
 };
 
 export const STRINGS = {
@@ -747,6 +748,12 @@ export const STRINGS = {
       description:
         'Več hkratnih iger na različnih postajah, sistem vsak z vsakim, žreb ekip, lestvica v živo, števec postaj in razglasitev zmagovalca.',
     },
+    'cornhole-tournament': {
+      name: 'Cornhole turnir',
+      shortName: 'Cornhole turnir',
+      description:
+        'Občinski turnir ekip gasilskih društev: v vsakem krogu vsak z vsakim, zadnja ekipa izpade (dvoboj ali sudden death ob izenačenju) vse do velikega finala.',
+    },
     'knockout-bracket': {
       name: 'Izločilni turnir (drevo)',
       shortName: 'Izločilni turnir',
@@ -758,12 +765,6 @@ export const STRINGS = {
       shortName: 'Skupine + končnica',
       description:
         'Ekipe razdeljene v skupine (A, B, …), nato napredovanje najboljših v četrtfinale, polfinale in finale.',
-    },
-    'single-game-league': {
-      name: 'Liga ene igre',
-      shortName: 'Liga',
-      description:
-        'Turnir ene same igre po sistemu vsak z vsakim z vnosom natančnih rezultatov in točkovne razlike.',
     },
     comingSoonBadge: 'Kmalu na voljo',
     availableBadge: 'Na voljo',
@@ -819,6 +820,112 @@ export const STRINGS = {
     deletedToast: (name) => `Turnir »${name}« je izbrisan.`,
     renamedToast: (name) => `Turnir je preimenovan v »${name}«.`,
     formatsOverviewHeading: 'Podprte in načrtovane vrste turnirjev',
+  },
+
+  cornholeTournament: {
+    stepTeams: 'Ekipe',
+    stepBracket: 'Turnir in drevo',
+    stepResults: 'Končni vrstni red',
+    teamsTitle: 'Prijavljene ekipe (PGD)',
+    teamsDescription:
+      'Ročno vnesi ekipe iz gasilskih društev v občini. V vsakem krogu igra vsak z vsakim, ekipa z najmanj točkami pa izpade vse do finala.',
+    teamNameLabel: 'Ime ekipe',
+    teamNamePlaceholder: 'Npr. PGD Trebija 1, PGD Poljane …',
+    societyLabel: 'Gasilsko društvo (neobvezno)',
+    societyPlaceholder: 'Npr. PGD Trebija',
+    membersLabel: 'Člani ekipe (neobvezno, ločeni z vejico)',
+    membersPlaceholder: 'Npr. Matic Štucin, Jan Urh',
+    addTeamBtn: 'Dodaj ekipo',
+    saveTeamBtn: 'Shrani spremembe',
+    editTeamBtn: 'Uredi',
+    removeTeamBtn: 'Odstrani',
+    errorEmptyName: 'Vnesi ime ekipe.',
+    errorDuplicateName: 'Ekipa s tem imenom je že prijavljena.',
+    emptyTeams: 'Še ni prijavljenih ekip. Dodaj vsaj 2 ekipi za začetek turnirja.',
+    needTwoTeams: 'Za začetek Cornhole turnirja dodaj vsaj 2 ekipi.',
+    startedTeamsNotice:
+      'Turnir je že v teku. Imena in člane ekip lahko še urediš, dodajanje ali brisanje ekip pa je zaklenjeno.',
+    formatSummary: (teamCount) =>
+      teamCount <= 2
+        ? '2 ekipi → neposreden finale za 1. mesto.'
+        : `${formatCount(teamCount, PLURALS.team)} → ${teamCount - 2} izločilnih krogov (v vsakem izpade zadnja ekipa) + veliki finale najboljših 2 ekip.`,
+    startTournamentBtn: 'Začni Cornhole turnir',
+    confirmStartTitle: 'Začni Cornhole turnir?',
+    confirmStartBody: (teamCount) =>
+      `Prijavljenih je ${formatCount(teamCount, PLURALS.team)}. Po začetku se seznam ekip zaklene in odpre se 1. krog turnirja.`,
+    goToTournamentBtn: 'Pojdi na turnir',
+    treeHeading: 'Drevesna struktura turnirja',
+    treeSubtitle: 'Vsak nivo predstavlja en krog tekmovanja — iz vsakega kroga izpade zadnja ekipa, najboljši 2 pa gresta v finale.',
+    roundTitle: (num, teamCount, isFinal) => {
+      if (isFinal) return '🏆 Finale';
+      if (teamCount === 3) return `${num}. krog — Polfinale`;
+      return `${num}. krog`;
+    },
+    roundTeamsBadge: (count) => formatCount(count, PLURALS.team),
+    roundStatusActive: 'V teku',
+    roundStatusDone: 'Zaključeno',
+    roundStatusUpcoming: 'Naslednji nivo',
+    statusAdvancing: 'Napreduje',
+    statusEliminated: (rank) => `Izpadla (${rank}. mesto)`,
+    statusChampion: 'Zmagovalec',
+    statusRunnerUp: '2. mesto',
+    inspectingPastRound: (label) => `Ogled zaključenega kroga: ${label}`,
+    backToActiveRound: 'Nazaj na trenutni krog',
+    remainingHeading: 'Preostale tekme v trenutni rundi',
+    remainingCountBadge: (count) =>
+      count === 0 ? 'Vse odigrano!' : `Še ${formatCount(count, PLURALS.match)}`,
+    remainingAllDone: 'Vse tekme v tem krogu so odigrane.',
+    recordResultBtn: 'Vnesi izid',
+    playedMatchesHeading: 'Odigrane tekme v tem krogu',
+    standingsHeading: 'Lestvica kroga',
+    finalMatchHeading: 'Veliki finale (1. in 2. mesto)',
+    finalDrawNotAllowed: 'V finalu izenačenje ne odloča zmagovalca — izberi zmagovalca finala.',
+    pickMatchTitle: (a, b) => `${a} proti ${b}`,
+    scoreOptionalHint: 'Točke tekme (neobvezno)',
+    winnerWinsBtn: (name) => `Zmaga ${name}`,
+    drawBtn: 'Izenačenje',
+    clearResultBtn: 'Počisti rezultat',
+    lastPlaceEliminationHeading: 'Odločitev o izpadu iz kroga',
+    uniqueLastPlaceBody: (name) =>
+      `Na zadnjem mestu kroga je ekipa ${name}. Potrdi izpad in napredovanje ostalih ekip v naslednji krog.`,
+    confirmEliminateBtn: (name, rank) =>
+      `Izloči ${name} (${rank}. mesto) in začni naslednji krog →`,
+    confirmFinalBtn: (name) => `Zaključi finale — zmagovalec ${name} 🏆`,
+    tieAtBottomHeading: 'Izenačenje na zadnjem mestu!',
+    tieAtBottomBody: (names) =>
+      `Na zadnjem mestu kroga so izenačene ekipe: ${names}. Izberi način razrešitve za izpad zadnje ekipe:`,
+    chooseDuelBtn: 'Odločilni dvoboj (1 na 1)',
+    chooseDuelHint: 'Na voljo samo pri izenačenju točno dveh ekip — zmagovalec napreduje, poraženec izpade.',
+    chooseSuddenDeathBtn: 'Sudden death (1 met na ekipo)',
+    chooseSuddenDeathHint:
+      'Vsaka izenačena ekipa izbere enega člana. Veljajo šele točke, ko vržejo vsi — najvišji rezultat zmaga in obstane, najnižji izpade (igra se toliko rund, kot je treba).',
+    duelHeading: 'Odločilni dvoboj za obstanek',
+    duelWinnerLabel: (name) => `Obstane: ${name}`,
+    duelResolvedBody: (winner, loser) =>
+      `${winner} ostane v turnirju, izpade ekipa ${loser}.`,
+    suddenDeathHeading: 'Sudden death — runde za obstanek',
+    suddenDeathRuleNote:
+      'Vsaka ogrožena ekipa izbere člana, ki izvede met. Točke štejejo šele, ko vržejo vsi v rundi — ekipe z višjim rezultatom od najnižjega obstanejo; ob izenačenju na dnu se odigra naslednja runda.',
+    sdRoundLabel: (n) => `${n}. runda sudden death`,
+    sdQuickHole: '3 (luknja)',
+    sdQuickBoard: '1 (deska)',
+    sdQuickMiss: '0 (mimo)',
+    sdSafeBadge: 'Obstane ✓',
+    sdStillTiedNote: 'Na dnu je še vedno izenačeno — dodaj naslednjo rundo sudden death.',
+    sdAddNextRoundBtn: '+ Naslednja runda sudden death',
+    sdResolvedBody: (loser) => `Sudden death je odločen — izpade ekipa ${loser}.`,
+    changeTieModeBtn: 'Zamenjaj način razrešitve',
+    resultsHeading: 'Končni vrstni red turnirja',
+    resultsInProgressHint:
+      'Turnir še poteka. Spodaj so že znane uvrstitve izpadlih ekip; 1. in 2. mesto se določita v finalu.',
+    thirdPlaceNote: 'Izpadla v polfinalu (3. mesto)',
+    eliminatedRoundNote: (n) => `Izpadla v ${n}. krogu`,
+    finalistNote: 'Finalist',
+    championNote: 'Zmagovalec finala',
+    runnerUpNote: 'Poraz v finalu',
+    tvSlideTree: 'Drevo turnirja',
+    tvSlideCurrentRound: 'Trenutni krog in preostale tekme',
+    tvSlidePlacements: 'Končni vrstni red',
   },
 
   common: {
