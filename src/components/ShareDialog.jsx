@@ -4,6 +4,7 @@ import { STRINGS } from '../strings.sl.js';
 import {
   MAX_SPECTATORS,
   buildAppHashUrl,
+  buildAppUrl,
   encodeSnapshotToHashData,
   isValidRoomCode,
   normalizeRoomCode,
@@ -40,7 +41,7 @@ export function CornerQrWidget({ hostShare, onOpenShareDialog }) {
   const isLive = Boolean(
     (hostShare.status === 'active' || hostShare.status === 'starting') && hostShare.roomCode
   );
-  const watchUrl = isLive ? buildAppHashUrl(`#/watch/${hostShare.roomCode}`) : '';
+  const watchUrl = isLive ? buildAppUrl(`/watch/${hostShare.roomCode}`) : '';
 
   function handleQuickStart() {
     setExpanded(true);
@@ -183,7 +184,7 @@ export function ShareDialog({
   if (!open) return null;
 
   const watchUrl = hostShare.roomCode
-    ? buildAppHashUrl(`#/watch/${hostShare.roomCode}`)
+    ? buildAppUrl(`/watch/${hostShare.roomCode}`)
     : '';
 
   async function handleCopyWatchLink() {

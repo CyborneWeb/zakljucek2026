@@ -23,7 +23,7 @@ import { computeMatchupSuggestions } from './logic/scheduler.js';
 import {
   decodeSnapshotFromHashData,
   extractSyncState,
-  parseRouteFromHash,
+  parseRouteFromLocation,
   validateSyncState,
 } from './logic/sharing.js';
 import { buildPodiumEntries, isResultsSealed } from './logic/podium.js';
@@ -214,7 +214,9 @@ function chooseBestSpectatorStep(state) {
 }
 
 export function App() {
-  const [route, setRoute] = useState(() => parseRouteFromHash(window.location.hash));
+  const [route, setRoute] = useState(() =>
+    parseRouteFromLocation(window.location, import.meta.env.BASE_URL)
+  );
   const [workspace, setWorkspace] = useState(loadWorkspace);
   const [activeStep, setActiveStep] = useState('members');
   const [createTournamentOpen, setCreateTournamentOpen] = useState(false);
@@ -306,19 +308,35 @@ export function App() {
 
   useEffect(() => cancelShuffleAnimation, [cancelShuffleAnimation]);
 
-  // Hash-based routing listener
-  useEffect(() => {
-    const onHashChange = () => {
-      const next = parseRouteFromHash(window.location.hash);
-      setRoute(next);
-      spectatorInitializedStepRef.current = false;
-      setCelebrationOpen(false);
-      setActiveSpinEvent(null);
-      cancelShuffleAnimation();
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+  const syncRouteFromLocation = useCallback(() => {
+    const next = parseRouteFromLocation(window.location, import.meta.env.BASE_URL);
+    setRoute(next);
+    spectatorInitializedStepRef.current = false;
+    setCelebrationOpen(false);
+    setActiveSpinEvent(null);
+    cancelShuffleAnimation();
   }, [cancelShuffleAnimation]);
+
+  const navigateToPath = useCallback(
+    (routePath) => {
+      const basePath = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+      const clean = routePath.startsWith('/') ? routePath : `/${routePath}`;
+      const target = `${basePath}${clean}` || '/';
+      window.history.pushState({}, '', target);
+      syncRouteFromLocation();
+    },
+    [syncRouteFromLocation]
+  );
+
+  // Clean History API + legacy hash routing listener
+  useEffect(() => {
+    window.addEventListener('popstate', syncRouteFromLocation);
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncRouteFromLocation);
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+    };
+  }, [syncRouteFromLocation]);
 
   // Decode URL snapshot whenever entering #/snapshot/<data>
   useEffect(() => {
@@ -621,11 +639,11 @@ export function App() {
 
   function handleJoinSpectator(code) {
     setJoinOpen(false);
-    window.location.hash = `#/watch/${code}`;
+    navigateToPath(`/watch/${encodeURIComponent(code)}`);
   }
 
   function handleLeaveSpectator() {
-    window.location.hash = '#/';
+    navigateToPath('/');
     setActiveStep('members');
   }
 

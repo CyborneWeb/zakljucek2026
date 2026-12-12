@@ -7,7 +7,7 @@ import {
   generateAutoTeamName,
   validateTeamRegistration,
 } from './registrations.js';
-import { parseRouteFromHash } from './sharing.js';
+import { parseRouteFromHash, parseRouteFromLocation } from './sharing.js';
 
 describe('Municipal team registrations logic', () => {
   it('lists all 7 required municipal societies without PGD prefix', () => {
@@ -116,8 +116,16 @@ describe('Municipal team registrations logic', () => {
     ).toBe('duplicate_team_name');
   });
 
-  it('parses #/prijava/<eventId> hash routes and builds clean event slugs', () => {
-    expect(parseRouteFromHash('#/prijava/cornhole-2026')).toEqual({
+  it('parses clean paths and legacy hash routes for registrations and builds clean event slugs', () => {
+    expect(parseRouteFromLocation({ pathname: '/prijava/cornhole-2026', hash: '' })).toEqual({
+      mode: 'register',
+      eventId: 'cornhole-2026',
+    });
+    expect(parseRouteFromLocation({ pathname: '/watch/k7m4px', hash: '' })).toEqual({
+      mode: 'watch',
+      code: 'K7M4PX',
+    });
+    expect(parseRouteFromLocation({ pathname: '/', hash: '#/prijava/cornhole-2026' })).toEqual({
       mode: 'register',
       eventId: 'cornhole-2026',
     });

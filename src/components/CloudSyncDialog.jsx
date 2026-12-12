@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { STRINGS, formatCount, PLURALS } from '../strings.sl.js';
-import { buildAppHashUrl } from '../logic/sharing.js';
+import { buildAppUrl } from '../logic/sharing.js';
 import { buildRegistrationEventId } from '../logic/registrations.js';
 import {
   deleteCloudTournament,
@@ -226,7 +226,7 @@ export function CloudSyncDialog({
 
   const savedEventExists = selectedEventId !== '__new__' && events.some((e) => e.id === selectedEventId);
   const publicRegistrationUrl = savedEventExists
-    ? buildAppHashUrl(`#/prijava/${encodeURIComponent(selectedEventId)}`)
+    ? buildAppUrl(`/prijava/${encodeURIComponent(selectedEventId)}`)
     : '';
 
   async function handleEmailSignIn(e) {

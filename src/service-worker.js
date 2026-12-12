@@ -42,6 +42,7 @@ self.addEventListener('fetch', (event) => {
   if (
     requestUrl.origin !== self.location.origin ||
     !requestUrl.href.startsWith(scope) ||
+    requestUrl.pathname.startsWith('/__/') ||
     requestUrl.pathname.endsWith('/sw.js') ||
     requestUrl.pathname.endsWith('/precache-manifest.json')
   ) {

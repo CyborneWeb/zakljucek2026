@@ -392,8 +392,16 @@ export async function decodeSnapshotFromHashData(encoded) {
  *   #/snapshot/<DATA>
  *   anything else -> host mode
  */
-export function parseRouteFromHash(hash) {
-  const clean = String(hash ?? '').replace(/^#/, '');
+/**
+ * Parse a route path (from either pathname or hash) into an app mode.
+ * Supports:
+ *   /watch/<CODE>
+ *   /snapshot/<DATA>
+ *   /prijava/<EVENT_ID> (or /register/<EVENT_ID>)
+ *   anything else -> host mode
+ */
+export function parseRouteFromHash(hashOrPath) {
+  const clean = String(hashOrPath ?? '').replace(/^#/, '');
   const watchMatch = clean.match(/^\/watch\/([^/?#]+)/i);
   if (watchMatch) {
     return { mode: 'watch', code: normalizeRoomCode(decodeURIComponent(watchMatch[1])) };
@@ -410,10 +418,43 @@ export function parseRouteFromHash(hash) {
 }
 
 /**
- * Build an absolute URL pointing to a hash route on the current origin + pathname.
+ * Parse the current browser location supporting clean SPA paths (e.g. /prijava/2026, /watch/ABC123)
+ * as well as legacy hash URLs (#/prijava/..., #/watch/..., #/snapshot/...).
+ */
+export function parseRouteFromLocation(locationLike, basePath = '/') {
+  const rawPathname = String(locationLike?.pathname ?? '/');
+  const normBase = String(basePath || '/').replace(/\/+$/, '');
+  const strippedPath =
+    normBase && rawPathname.startsWith(`${normBase}/`)
+      ? rawPathname.slice(normBase.length)
+      : rawPathname === normBase
+        ? '/'
+        : rawPathname;
+
+  const fromPath = parseRouteFromHash(strippedPath);
+  if (fromPath.mode !== 'host') {
+    return fromPath;
+  }
+
+  return parseRouteFromHash(locationLike?.hash ?? '');
+}
+
+/**
+ * Build a clean absolute URL (without #) for an app path like `/prijava/2026` or `/watch/ABC123`.
+ */
+export function buildAppUrl(routePath) {
+  const basePath = (import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '');
+  const clean = String(routePath || '/').replace(/^#/, '');
+  const normalized = clean.startsWith('/') ? clean : `/${clean}`;
+  return `${window.location.origin}${basePath}${normalized}`;
+}
+
+/**
+ * Build an absolute URL pointing to a hash route on the current origin + base path
+ * (used for long compressed snapshot payloads so they never hit HTTP URL path length limits).
  */
 export function buildAppHashUrl(hashPath) {
-  const base = `${window.location.origin}${window.location.pathname}`;
+  const basePath = (import.meta?.env?.BASE_URL || '/').replace(/\/+$/, '') || '';
   const clean = hashPath.startsWith('#') ? hashPath : `#${hashPath}`;
-  return `${base}${clean}`;
+  return `${window.location.origin}${basePath}/${clean}`;
 }

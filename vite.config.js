@@ -3,10 +3,9 @@ import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-// Base path for GitHub Pages deployment under /<repo-name>/.
-// Override via VITE_BASE env variable (set automatically in .github/workflows/deploy.yml),
-// or edit the fallback string below to match your repository name.
-const BASE_PATH = process.env.VITE_BASE || '/organizator/';
+// Base path for production build (root '/' for Firebase Hosting).
+// Override via VITE_BASE env variable if deploying under a subpath.
+const BASE_PATH = process.env.VITE_BASE || '/';
 
 function pwaAssetsPlugin() {
   return {
