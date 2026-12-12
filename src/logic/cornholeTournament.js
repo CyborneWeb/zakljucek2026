@@ -49,6 +49,7 @@ export function createInitialCornholeState() {
         isFinal: boolean, // true when teamIds.length === 2
         teamIds: string[],
         results: { [matchKey]: { winner: teamId | 'draw', scoreA?: number | null, scoreB?: number | null } },
+        activeMatchKeys: string[], // matches currently marked as "in progress" in this round
         tieBreaker: null | {
           mode: 'duel' | 'sudden-death',
           initialTiedTeamIds: string[],
@@ -117,6 +118,9 @@ export function normalizeCornholeState(raw) {
           isFinal: Boolean(r.isFinal),
           teamIds: r.teamIds.filter((id) => typeof id === 'string'),
           results: r.results && typeof r.results === 'object' && !Array.isArray(r.results) ? r.results : {},
+          activeMatchKeys: Array.isArray(r.activeMatchKeys)
+            ? [...new Set(r.activeMatchKeys.filter((k) => typeof k === 'string'))]
+            : [],
           tieBreaker: r.tieBreaker && typeof r.tieBreaker === 'object' ? r.tieBreaker : null,
           eliminatedTeamId: typeof r.eliminatedTeamId === 'string' ? r.eliminatedTeamId : null,
           winnerTeamId: typeof r.winnerTeamId === 'string' ? r.winnerTeamId : null,
@@ -225,6 +229,7 @@ export function createCornholeRound(teamIds, roundNumber) {
     isFinal: teamIds.length === 2,
     teamIds: [...teamIds],
     results: {},
+    activeMatchKeys: [],
     tieBreaker: null,
     eliminatedTeamId: null,
     winnerTeamId: null,
@@ -299,10 +304,78 @@ export function setCornholeMatchResult(state, roundId, mKey, result) {
         };
       }
       // If match results changed, clear any stale in-progress tie-breaker for this round
+      // and release the match from activeMatchKeys once a result is recorded.
+      const prevActive = Array.isArray(rnd.activeMatchKeys) ? rnd.activeMatchKeys : [];
+      const nextActive =
+        result && result.winner ? prevActive.filter((k) => k !== mKey) : prevActive;
       return {
         ...rnd,
         results: nextResults,
+        activeMatchKeys: nextActive,
         tieBreaker: null,
+      };
+    }),
+  };
+}
+
+/**
+ * Mark an unplayed match in a Cornhole round as "in progress".
+ * Prevents double-booking a team that is already busy in another in-progress match.
+ */
+export function startCornholeMatch(state, roundId, mKey) {
+  return {
+    ...state,
+    rounds: (state.rounds || []).map((rnd) => {
+      if (rnd.id !== roundId || rnd.completed) return rnd;
+      const results = rnd.results || {};
+      if (results[mKey]?.winner) return rnd;
+
+      const pairs = generateRoundRobinPairs((rnd.teamIds || []).map((id) => ({ id })));
+      const pairByKey = new Map(pairs.map((p) => [p.key, p]));
+      const target = pairByKey.get(mKey);
+      if (!target) return rnd;
+
+      const prevActive = Array.isArray(rnd.activeMatchKeys) ? rnd.activeMatchKeys : [];
+      if (prevActive.includes(mKey)) return rnd;
+
+      // Clean current active keys and collect busy teams
+      const busyTeams = new Set();
+      const validActive = [];
+      for (const k of prevActive) {
+        const p = pairByKey.get(k);
+        if (!p || results[k]?.winner) continue;
+        if (busyTeams.has(p.a) || busyTeams.has(p.b)) continue;
+        busyTeams.add(p.a);
+        busyTeams.add(p.b);
+        validActive.push(k);
+      }
+
+      // Block starting if either team is currently busy
+      if (busyTeams.has(target.a) || busyTeams.has(target.b)) {
+        return rnd;
+      }
+
+      return {
+        ...rnd,
+        activeMatchKeys: [...validActive, mKey],
+      };
+    }),
+  };
+}
+
+/**
+ * Unmark an in-progress match in a Cornhole round so both teams become free again.
+ */
+export function releaseCornholeMatch(state, roundId, mKey) {
+  return {
+    ...state,
+    rounds: (state.rounds || []).map((rnd) => {
+      if (rnd.id !== roundId || rnd.completed) return rnd;
+      const prevActive = Array.isArray(rnd.activeMatchKeys) ? rnd.activeMatchKeys : [];
+      if (!prevActive.includes(mKey)) return rnd;
+      return {
+        ...rnd,
+        activeMatchKeys: prevActive.filter((k) => k !== mKey),
       };
     }),
   };
@@ -343,9 +416,10 @@ export function computeCornholeRoundSummary(round, teamsById, scoring = DEFAULT_
   }
 
   const matches = [];
-  const remainingMatches = [];
+  const rawRemaining = [];
 
-  for (const pair of pairs) {
+  for (let pairIdx = 0; pairIdx < pairs.length; pairIdx += 1) {
+    const pair = pairs[pairIdx];
     const res = results[pair.key] || null;
     const teamA = teamsById.get(pair.a);
     const teamB = teamsById.get(pair.b);
@@ -359,11 +433,12 @@ export function computeCornholeRoundSummary(round, teamsById, scoring = DEFAULT_
       bColor: getGroupColor(teamB, 1),
       result: res,
       played: Boolean(res && res.winner),
+      pairIndex: pairIdx,
     };
     matches.push(entry);
 
     if (!entry.played) {
-      remainingMatches.push(entry);
+      rawRemaining.push(entry);
       continue;
     }
 
@@ -400,6 +475,71 @@ export function computeCornholeRoundSummary(round, teamsById, scoring = DEFAULT_
       rowA.points += scoring.loss ?? DEFAULT_SCORING.loss;
     }
   }
+
+  // Normalize active (in-progress) matches: drop played or conflicting entries
+  const rawRemainingByKey = new Map(rawRemaining.map((m) => [m.key, m]));
+  const busyTeamSet = new Set();
+  const activeKeySet = new Set();
+  const activeMatches = [];
+
+  if (!round.completed && Array.isArray(round.activeMatchKeys)) {
+    for (const k of round.activeMatchKeys) {
+      const m = rawRemainingByKey.get(k);
+      if (!m) continue;
+      if (busyTeamSet.has(m.a) || busyTeamSet.has(m.b)) continue;
+      busyTeamSet.add(m.a);
+      busyTeamSet.add(m.b);
+      activeKeySet.add(k);
+      activeMatches.push({
+        ...m,
+        isActive: true,
+        bothTeamsFree: false,
+        aBusy: true,
+        bBusy: true,
+      });
+    }
+  }
+
+  // Partition non-active remaining matches into free-team matches (top) and busy-team matches (bottom)
+  const freeMatches = [];
+  const waitingMatches = [];
+
+  for (const m of rawRemaining) {
+    if (activeKeySet.has(m.key)) continue;
+    const aBusy = busyTeamSet.has(m.a);
+    const bBusy = busyTeamSet.has(m.b);
+    const enriched = {
+      ...m,
+      isActive: false,
+      bothTeamsFree: !aBusy && !bBusy,
+      aBusy,
+      bBusy,
+      combinedPlayed: (stats.get(m.a)?.played || 0) + (stats.get(m.b)?.played || 0),
+    };
+    if (enriched.bothTeamsFree) {
+      freeMatches.push(enriched);
+    } else {
+      waitingMatches.push(enriched);
+    }
+  }
+
+  // Prioritize teams with fewer played matches in this round so nobody sits idle
+  freeMatches.sort((x, y) => {
+    if (x.combinedPlayed !== y.combinedPlayed) return x.combinedPlayed - y.combinedPlayed;
+    return x.pairIndex - y.pairIndex;
+  });
+
+  // For waiting matches, show 1-busy-team ahead of 2-busy-teams, then fewest played
+  waitingMatches.sort((x, y) => {
+    const busyCountX = (x.aBusy ? 1 : 0) + (x.bBusy ? 1 : 0);
+    const busyCountY = (y.aBusy ? 1 : 0) + (y.bBusy ? 1 : 0);
+    if (busyCountX !== busyCountY) return busyCountX - busyCountY;
+    if (x.combinedPlayed !== y.combinedPlayed) return x.combinedPlayed - y.combinedPlayed;
+    return x.pairIndex - y.pairIndex;
+  });
+
+  // Ordered remainingMatches: active first, then both-teams-free, then waiting-on-busy-team
+  const remainingMatches = [...activeMatches, ...freeMatches, ...waitingMatches];
 
   // Sort standings descending by points, then wins, then name
   const rows = [...stats.values()].sort((a, b) => {
@@ -469,6 +609,10 @@ export function computeCornholeRoundSummary(round, teamsById, scoring = DEFAULT_
     rows,
     matches,
     remainingMatches,
+    activeMatches,
+    freeMatches,
+    waitingMatches,
+    busyTeamIds: [...busyTeamSet],
     playedMatches,
     totalMatches,
     allMatchesPlayed,
@@ -741,7 +885,7 @@ export function finalizeCornholeRound(state, roundId, now = Date.now()) {
 
     const updatedRounds = state.rounds.map((r) =>
       r.id === roundId
-        ? { ...r, completed: true, winnerTeamId: winnerId, eliminatedTeamId: loserId }
+        ? { ...r, completed: true, activeMatchKeys: [], winnerTeamId: winnerId, eliminatedTeamId: loserId }
         : r
     );
 
@@ -768,7 +912,9 @@ export function finalizeCornholeRound(state, roundId, now = Date.now()) {
 
   const updatedRounds = [
     ...state.rounds.map((r) =>
-      r.id === roundId ? { ...r, completed: true, eliminatedTeamId: eliminatedId } : r
+      r.id === roundId
+        ? { ...r, completed: true, activeMatchKeys: [], eliminatedTeamId: eliminatedId }
+        : r
     ),
     nextRound,
   ];

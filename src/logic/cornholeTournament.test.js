@@ -6,9 +6,11 @@ import {
   createInitialCornholeState,
   evaluateLastPlaceTieBreaker,
   finalizeCornholeRound,
+  releaseCornholeMatch,
   setCornholeMatchResult,
   setDuelTieBreakerWinner,
   setSuddenDeathThrowScore,
+  startCornholeMatch,
   startCornholeTournament,
   startLastPlaceTieBreaker,
 } from './cornholeTournament.js';
@@ -192,5 +194,51 @@ describe('Cornhole municipal elimination-round-robin tournament engine', () => {
 
     sum = computeCornholeTournamentSummary(state);
     expect(sum.activeRoundSummary.readyToEliminateTeamId).toBe(t4.id);
+  });
+
+  it('tracks in-progress matches and rearranges free-team matches to the top', () => {
+    let state = startCornholeTournament(make4TeamState()).nextState;
+    const [t1, t2, t3, t4] = state.teams;
+    const r1Id = state.rounds[0].id;
+
+    // Start T1 vs T2 -> T3 vs T4 is the only match where both teams are free!
+    const k12 = matchKey(t1.id, t2.id);
+    const k34 = matchKey(t3.id, t4.id);
+    const k13 = matchKey(t1.id, t3.id);
+
+    state = startCornholeMatch(state, r1Id, k12);
+    let rs = computeCornholeTournamentSummary(state).activeRoundSummary;
+    expect(rs.activeMatches.map((m) => m.key)).toEqual([k12]);
+    expect(rs.freeMatches.map((m) => m.key)).toEqual([k34]);
+    expect(rs.waitingMatches).toHaveLength(4);
+    // Ordered remainingMatches puts active first, then free-team match, then waiting matches
+    expect(rs.remainingMatches[0].key).toBe(k12);
+    expect(rs.remainingMatches[1].key).toBe(k34);
+
+    // Attempting to start T1 vs T3 while T1 is busy must be ignored
+    state = startCornholeMatch(state, r1Id, k13);
+    rs = computeCornholeTournamentSummary(state).activeRoundSummary;
+    expect(rs.activeMatches.map((m) => m.key)).toEqual([k12]);
+
+    // Starting T3 vs T4 simultaneously succeeds (both teams are free)
+    state = startCornholeMatch(state, r1Id, k34);
+    rs = computeCornholeTournamentSummary(state).activeRoundSummary;
+    expect(rs.activeMatches.map((m) => m.key)).toEqual([k12, k34]);
+    expect(rs.freeMatches).toHaveLength(0);
+    expect(rs.waitingMatches).toHaveLength(4);
+
+    // Recording a result for T1 vs T2 automatically clears it from in-progress and frees T1 & T2
+    state = setCornholeMatchResult(state, r1Id, k12, { winner: t1.id });
+    rs = computeCornholeTournamentSummary(state).activeRoundSummary;
+    expect(rs.activeMatches.map((m) => m.key)).toEqual([k34]);
+    // Still 0 free matches because every remaining match involves T3 or T4
+    expect(rs.freeMatches).toHaveLength(0);
+
+    // Releasing T3 vs T4 frees everyone immediately
+    state = releaseCornholeMatch(state, r1Id, k34);
+    rs = computeCornholeTournamentSummary(state).activeRoundSummary;
+    expect(rs.activeMatches).toHaveLength(0);
+    expect(rs.freeMatches).toHaveLength(5);
+    expect(rs.waitingMatches).toHaveLength(0);
   });
 });

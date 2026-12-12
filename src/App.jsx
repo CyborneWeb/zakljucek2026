@@ -52,11 +52,13 @@ import {
   createInitialCornholeState,
   finalizeCornholeRound,
   normalizeCornholeState,
+  releaseCornholeMatch,
   removeCornholeTeam,
   resetCornholeProgress,
   setCornholeMatchResult,
   setDuelTieBreakerWinner,
   setSuddenDeathThrowScore,
+  startCornholeMatch,
   startCornholeTournament,
   startLastPlaceTieBreaker,
   updateCornholeTeam,
@@ -1203,6 +1205,16 @@ export function App() {
     setHostState((prev) => setCornholeMatchResult(prev, roundId, mKey, result));
   }
 
+  function handleCornholeStartMatch(roundId, mKey) {
+    if (readOnly) return;
+    setHostState((prev) => startCornholeMatch(prev, roundId, mKey));
+  }
+
+  function handleCornholeReleaseMatch(roundId, mKey) {
+    if (readOnly) return;
+    setHostState((prev) => releaseCornholeMatch(prev, roundId, mKey));
+  }
+
   function handleCornholeStartTieBreaker(roundId, mode) {
     if (readOnly) return;
     setHostState((prev) => startLastPlaceTieBreaker(prev, roundId, mode));
@@ -1631,7 +1643,10 @@ export function App() {
                 state={activeState}
                 summary={cornholeSummary}
                 readOnly={readOnly}
+                reducedMotion={reducedMotion}
                 onSetMatchResult={handleCornholeSetMatchResult}
+                onStartMatch={handleCornholeStartMatch}
+                onReleaseMatch={handleCornholeReleaseMatch}
                 onStartTieBreaker={handleCornholeStartTieBreaker}
                 onSetDuelWinner={handleCornholeSetDuelWinner}
                 onSetSdScore={handleCornholeSetSdScore}

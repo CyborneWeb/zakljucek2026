@@ -875,6 +875,13 @@ export const STRINGS = {
     remainingCountBadge: (count) =>
       count === 0 ? 'Vse odigrano!' : `Še ${formatCount(count, PLURALS.match)}`,
     remainingAllDone: 'Vse tekme v tem krogu so odigrane.',
+    activeMatchesHeading: 'Trenutno v teku',
+    freeMatchesHeading: 'Proste ekipe — pripravljeno za igro',
+    waitingMatchesHeading: 'Čaka na proste ekipe',
+    startMatchBtn: 'Začni tekmo',
+    releaseMatchBtn: 'Sprosti',
+    inProgressBadge: 'V teku',
+    waitingForTeamsNote: (names) => `Trenutno igra: ${names}`,
     recordResultBtn: 'Vnesi izid',
     playedMatchesHeading: 'Odigrane tekme v tem krogu',
     standingsHeading: 'Lestvica kroga',

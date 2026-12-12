@@ -328,7 +328,16 @@ export function TvModeOverlay({
                     </h3>
                     <div className="tv-active-grid">
                       {rs.remainingMatches.slice(0, 6).map((m) => (
-                        <div key={m.key} className="tv-match-card">
+                        <div
+                          key={m.key}
+                          className={`tv-match-card ${m.isActive ? 'tv-match-card-live' : ''}`}
+                        >
+                          {m.isActive && (
+                            <span className="tv-live-pill">
+                              <span className="ch-live-dot" aria-hidden="true" />
+                              {STRINGS.cornholeTournament.inProgressBadge}
+                            </span>
+                          )}
                           <div className="tv-match-teams">
                             <span className="tv-team-inline">
                               <span

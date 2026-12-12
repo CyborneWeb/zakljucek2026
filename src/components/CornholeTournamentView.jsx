@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { STRINGS, formatNumberSl } from '../strings.sl.js';
+import { useFlip } from '../motion.js';
 import { FlameIcon } from './Header.jsx';
 
 /**
@@ -332,7 +333,10 @@ export function CornholeTournamentView({
   state,
   summary,
   readOnly,
+  reducedMotion = false,
   onSetMatchResult,
+  onStartMatch,
+  onReleaseMatch,
   onStartTieBreaker,
   onSetDuelWinner,
   onSetSdScore,
@@ -363,6 +367,13 @@ export function CornholeTournamentView({
     if (!viewedRoundSummary) return null;
     return (state.rounds || []).find((r) => r.id === viewedRoundSummary.roundId) || null;
   }, [state.rounds, viewedRoundSummary]);
+
+  const matchOrderKey = viewedRoundSummary
+    ? `${viewedRoundSummary.roundId}|${viewedRoundSummary.remainingMatches
+        .map((m) => `${m.key}:${m.isActive ? 'A' : m.bothTeamsFree ? 'F' : 'W'}`)
+        .join(',')}`
+    : '';
+  const registerMatchEl = useFlip(matchOrderKey, !reducedMotion);
 
   if (!viewedRoundSummary || !viewedRoundObj) return null;
 
@@ -461,39 +472,205 @@ export function CornholeTournamentView({
             {viewedRoundSummary.remainingMatches.length === 0 ? (
               <p className="subtle-hint">{STRINGS.cornholeTournament.remainingAllDone}</p>
             ) : (
-              <div className="ch-remaining-grid">
-                {viewedRoundSummary.remainingMatches.map((m) => (
-                  <div key={m.key} className="ch-match-card">
-                    <div className="ch-match-teams">
-                      <span className="ch-match-team">
-                        <span
-                          className="team-color-dot"
-                          style={{ backgroundColor: m.aColor }}
-                          aria-hidden="true"
-                        />
-                        <strong>{m.aName}</strong>
+              <div className="ch-matches-sections">
+                {/* 1. Matches currently in progress */}
+                {viewedRoundSummary.activeMatches.length > 0 && (
+                  <div className="ch-match-group">
+                    <h4 className="ch-sub-heading ch-sub-heading-live">
+                      <span className="ch-live-dot" aria-hidden="true" />
+                      <span>
+                        {STRINGS.cornholeTournament.activeMatchesHeading} (
+                        {viewedRoundSummary.activeMatches.length})
                       </span>
-                      <span className="ch-match-vs">{STRINGS.tournament.vs}</span>
-                      <span className="ch-match-team">
-                        <span
-                          className="team-color-dot"
-                          style={{ backgroundColor: m.bColor }}
-                          aria-hidden="true"
-                        />
-                        <strong>{m.bName}</strong>
-                      </span>
+                    </h4>
+                    <div className="ch-remaining-grid">
+                      {viewedRoundSummary.activeMatches.map((m) => (
+                        <div
+                          key={m.key}
+                          ref={(el) => registerMatchEl(m.key, el)}
+                          className="ch-match-card is-live"
+                        >
+                          <span className="ch-live-pill">
+                            <span className="ch-live-dot" aria-hidden="true" />
+                            {STRINGS.cornholeTournament.inProgressBadge}
+                          </span>
+                          <div className="ch-match-teams">
+                            <span className="ch-match-team">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.aColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.aName}</strong>
+                            </span>
+                            <span className="ch-match-vs">{STRINGS.tournament.vs}</span>
+                            <span className="ch-match-team">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.bColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.bName}</strong>
+                            </span>
+                          </div>
+                          {canEditViewedRound && (
+                            <div className="ch-match-actions">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() => setPickerMatch(m)}
+                              >
+                                {STRINGS.cornholeTournament.recordResultBtn}
+                              </button>
+                              {onReleaseMatch && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs"
+                                  onClick={() =>
+                                    onReleaseMatch(viewedRoundSummary.roundId, m.key)
+                                  }
+                                >
+                                  {STRINGS.cornholeTournament.releaseMatchBtn}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                    {canEditViewedRound && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-xs"
-                        onClick={() => setPickerMatch(m)}
-                      >
-                        {STRINGS.cornholeTournament.recordResultBtn}
-                      </button>
-                    )}
                   </div>
-                ))}
+                )}
+
+                {/* 2. Ready matches where BOTH teams are currently free */}
+                {viewedRoundSummary.freeMatches.length > 0 && (
+                  <div className="ch-match-group">
+                    {viewedRoundSummary.activeMatches.length > 0 && (
+                      <h4 className="ch-sub-heading ch-sub-heading-ready">
+                        {STRINGS.cornholeTournament.freeMatchesHeading} (
+                        {viewedRoundSummary.freeMatches.length})
+                      </h4>
+                    )}
+                    <div className="ch-remaining-grid">
+                      {viewedRoundSummary.freeMatches.map((m) => (
+                        <div
+                          key={m.key}
+                          ref={(el) => registerMatchEl(m.key, el)}
+                          className={`ch-match-card ${
+                            viewedRoundSummary.activeMatches.length > 0 ? 'is-ready' : ''
+                          }`}
+                        >
+                          <div className="ch-match-teams">
+                            <span className="ch-match-team">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.aColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.aName}</strong>
+                            </span>
+                            <span className="ch-match-vs">{STRINGS.tournament.vs}</span>
+                            <span className="ch-match-team">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.bColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.bName}</strong>
+                            </span>
+                          </div>
+                          {canEditViewedRound && (
+                            <div className="ch-match-actions">
+                              {onStartMatch && (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={() =>
+                                    onStartMatch(viewedRoundSummary.roundId, m.key)
+                                  }
+                                >
+                                  ▶ {STRINGS.cornholeTournament.startMatchBtn}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() => setPickerMatch(m)}
+                              >
+                                {STRINGS.cornholeTournament.recordResultBtn}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Waiting matches where at least one team is currently playing */}
+                {viewedRoundSummary.waitingMatches.length > 0 && (
+                  <div className="ch-match-group">
+                    <h4 className="ch-sub-heading ch-sub-heading-waiting">
+                      {STRINGS.cornholeTournament.waitingMatchesHeading} (
+                      {viewedRoundSummary.waitingMatches.length})
+                    </h4>
+                    <div className="ch-remaining-grid">
+                      {viewedRoundSummary.waitingMatches.map((m) => {
+                        const busyNames = [
+                          m.aBusy ? m.aName : null,
+                          m.bBusy ? m.bName : null,
+                        ].filter(Boolean);
+
+                        return (
+                          <div
+                            key={m.key}
+                            ref={(el) => registerMatchEl(m.key, el)}
+                            className="ch-match-card is-waiting"
+                          >
+                            <div className="ch-match-teams">
+                              <span
+                                className={`ch-match-team ${m.aBusy ? 'is-busy-team' : ''}`}
+                              >
+                                <span
+                                  className="team-color-dot"
+                                  style={{ backgroundColor: m.aColor }}
+                                  aria-hidden="true"
+                                />
+                                <strong>{m.aName}</strong>
+                              </span>
+                              <span className="ch-match-vs">{STRINGS.tournament.vs}</span>
+                              <span
+                                className={`ch-match-team ${m.bBusy ? 'is-busy-team' : ''}`}
+                              >
+                                <span
+                                  className="team-color-dot"
+                                  style={{ backgroundColor: m.bColor }}
+                                  aria-hidden="true"
+                                />
+                                <strong>{m.bName}</strong>
+                              </span>
+                            </div>
+                            <span className="ch-busy-note">
+                              {STRINGS.cornholeTournament.waitingForTeamsNote(
+                                busyNames.join(', ')
+                              )}
+                            </span>
+                            {canEditViewedRound && (
+                              <div className="ch-match-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs"
+                                  onClick={() => setPickerMatch(m)}
+                                >
+                                  {STRINGS.cornholeTournament.recordResultBtn}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
