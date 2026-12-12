@@ -1,33 +1,158 @@
 rules_version = '2';
 
+// ============================================================================
+// Assumed Data Model — PGD Trebija organizator (project: trebija-organizator)
+// ============================================================================
+//
+// Collection: /organizers/{email}
+// Document ID: Lowercase organizer email address (managed only in Firebase Console)
+// Access: Read by matching authenticated user only; all client writes denied.
+//
+// Collection: /registrationEvents/{eventId}
+// Document ID: URL-safe event slug (1..128 chars)
+// Access: Public read (for #/prijava/<eventId>); organizer-only write.
+// Fields:
+//   - title: string (required, 1..160 chars)
+//   - description: string (required, 0..2000 chars)
+//   - eventDate: string (required, 0..100 chars)
+//   - location: string (required, 0..160 chars)
+//   - open: bool (required)
+//   - tournamentId: string (0..128 chars) | null (required key, nullable)
+//   - tournamentTypeId: string (required, 1..60 chars)
+//   - createdAt: int (required, > 0, immutable on update)
+//   - updatedAt: int (required, > 0)
+//   - updatedBy: string (required, 0..254 chars)
+//
+// Subcollection: /registrationEvents/{eventId}/publicTeams/{regId}
+// Document ID: Auto-generated registration ID matching sibling registrations/{regId}
+// Access: Public read; public create only when parent event is open AND paired
+//         atomically with a matching registrations/{regId} doc; organizer-only update/delete.
+// Fields (NO PII — safe for public display):
+//   - teamName: string (required, 1..80 chars)
+//   - society: string (required, enum of 7 municipal PGD societies)
+//   - autoNamed: bool (required)
+//   - membersCount: int (required, 1..4)
+//   - reservesCount: int (required, 0..2)
+//   - createdAt: int (required, > 0, within +/-24h on public create, immutable on update)
+//
+// Subcollection: /registrationEvents/{eventId}/registrations/{regId}
+// Document ID: Auto-generated registration ID matching sibling publicTeams/{regId}
+// Access: Public create only when parent event is open AND paired atomically
+//         with a matching publicTeams/{regId} doc; organizer-only read/update/delete.
+// Fields (Contains PII — NEVER publicly readable):
+//   - teamName: string (required, 1..80 chars)
+//   - society: string (required, enum of 7 municipal PGD societies)
+//   - autoNamed: bool (required)
+//   - members: list<string> (required, 1..4 items, each 1..100 chars)
+//   - reserves: list<string> (required, 0..2 items, each 1..100 chars)
+//   - leaderName: string (required, 1..100 chars)
+//   - contactPhone: string (required, 0..40 chars; phone or email must be >= 5 chars)
+//   - contactEmail: string (required, 0..120 chars; empty or valid email format)
+//   - notes: string (required, 0..500 chars)
+//   - createdAt: int (required, > 0, within +/-24h on public create, immutable on update)
+//
+// Collection: /cloudTournaments/{docId}
+// Document ID: Tournament ID matching data.id (1..128 chars)
+// Access: Organizer-only read and write.
+// Fields:
+//   - id: string (required, == docId, 1..128 chars, immutable on update)
+//   - name: string (required, 1..160 chars)
+//   - typeId: string (required, 1..60 chars)
+//   - archived: bool (required)
+//   - createdAt: int (required, > 0, immutable on update)
+//   - updatedAt: int (required, > 0)
+//   - updatedBy: string (required, 0..254 chars)
+//   - stateJson: string (required, 2..750000 chars)
+//   - summaryMeta: map { teamCount: int 0..500, memberCount: int 0..2000, started: bool }
+//
+// ============================================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
-    // NASTAVITEV ORGANIZATORJEV
-    // V spodnji seznam vpiši e-poštne naslove organizatorjev (z malimi črkami),
-    // ki se lahko prijavijo z Google računom ali e-pošto/geslom.
-    // Druga možnost: ustvari dokument v zbirki /organizers/{email} v konzoli.
+    // Helper Functions — Auth & Organizer Access
     // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Require a valid email claim from either:
+    //  - a verified identity provider (e.g., Google Sign-In where email_verified == true), OR
+    //  - Firebase Email/Password ('password'), so admin-created organizer accounts
+    //    in Firebase Console are not locked out if email_verified is not toggled.
+    function hasTrustedEmail() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && (
+          ('email_verified' in request.auth.token && request.auth.token.email_verified == true)
+          || (
+            'firebase' in request.auth.token
+            && request.auth.token.firebase is map
+            && 'sign_in_provider' in request.auth.token.firebase
+            && request.auth.token.firebase.sign_in_provider == 'password'
+          )
+        );
+    }
+
     function isOrganizer() {
-      return request.auth != null
-        && request.auth.token.email != null
+      return hasTrustedEmail()
         && (
           request.auth.token.email.lower() in [
-            // 'tvoj.email@gmail.com',
-            // 'organizator@pgd-trebija.si'
+            'matic.stucin@gmail.com',
+            'pgdtrebijarac@gmail.com'
           ]
           || exists(/databases/$(database)/documents/organizers/$(request.auth.token.email.lower()))
         );
     }
 
+    // =========================================================================
+    // Helper Functions — Common Validation Primitives
+    // =========================================================================
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 120
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isPositiveInt(val) {
+      return val is int && val > 0;
+    }
+
+    // Accepts client Date.now() within +/- 24 hours of server time to prevent
+    // far-past/far-future timestamp spoofing while tolerating minor device clock skew.
+    function isReasonableClientTimestamp(ms) {
+      return ms is int
+        && ms >= request.time.toMillis() - 86400000
+        && ms <= request.time.toMillis() + 86400000;
+    }
+
+    // =========================================================================
+    // Helper Functions — Domain Validators
+    // =========================================================================
+
     function isEventOpen(eventId) {
-      return exists(/databases/$(database)/documents/registrationEvents/$(eventId))
-        && get(/databases/$(database)/documents/registrationEvents/$(eventId)).data.open == true;
+      let eventPath = /databases/$(database)/documents/registrationEvents/$(eventId);
+      return exists(eventPath) && get(eventPath).data.get('open', false) == true;
     }
 
     function isAllowedSociety(soc) {
-      return soc in [
+      return soc is string && soc in [
         'Trebija',
         'Sovodenj',
         'Gorenja vas',
@@ -38,9 +163,55 @@ service cloud.firestore {
       ];
     }
 
+    function isValidMemberName(val) {
+      return isStringInRange(val, 1, 100);
+    }
+
+    function isValidMembersList(members) {
+      return members is list
+        && members.size() >= 1
+        && members.size() <= 4
+        && isValidMemberName(members[0])
+        && (members.size() < 2 || isValidMemberName(members[1]))
+        && (members.size() < 3 || isValidMemberName(members[2]))
+        && (members.size() < 4 || isValidMemberName(members[3]));
+    }
+
+    function isValidReservesList(reserves) {
+      return reserves is list
+        && reserves.size() <= 2
+        && (reserves.size() < 1 || isValidMemberName(reserves[0]))
+        && (reserves.size() < 2 || isValidMemberName(reserves[1]));
+    }
+
+    function isValidRegistrationEvent(data, eventId) {
+      return isStringInRange(eventId, 1, 128)
+        && hasExactFields(data, [
+          'title',
+          'description',
+          'eventDate',
+          'location',
+          'open',
+          'tournamentId',
+          'tournamentTypeId',
+          'createdAt',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && isStringInRange(data.title, 1, 160)
+        && isStringInRange(data.description, 0, 2000)
+        && isStringInRange(data.eventDate, 0, 100)
+        && isStringInRange(data.location, 0, 160)
+        && data.open is bool
+        && (data.tournamentId == null || isStringInRange(data.tournamentId, 0, 128))
+        && isStringInRange(data.tournamentTypeId, 1, 60)
+        && isPositiveInt(data.createdAt)
+        && isPositiveInt(data.updatedAt)
+        && isStringInRange(data.updatedBy, 0, 254);
+    }
+
     function isValidPublicTeam(data) {
-      return data.keys().hasAll(['teamName', 'society', 'createdAt'])
-        && data.keys().hasOnly([
+      return hasExactFields(data, [
           'teamName',
           'society',
           'autoNamed',
@@ -48,17 +219,23 @@ service cloud.firestore {
           'reservesCount',
           'createdAt'
         ])
-        && data.teamName is string
-        && data.teamName.size() >= 1
-        && data.teamName.size() <= 80
-        && data.society is string
-        && isAllowedSociety(data.society);
+        && isStringInRange(data.teamName, 1, 80)
+        && isAllowedSociety(data.society)
+        && data.autoNamed is bool
+        && data.membersCount is int
+        && data.membersCount >= 1
+        && data.membersCount <= 4
+        && data.reservesCount is int
+        && data.reservesCount >= 0
+        && data.reservesCount <= 2
+        && isPositiveInt(data.createdAt);
     }
 
     function isValidPrivateRegistration(data) {
-      return data.keys().hasAll([
+      return hasExactFields(data, [
           'teamName',
           'society',
+          'autoNamed',
           'members',
           'reserves',
           'leaderName',
@@ -67,61 +244,153 @@ service cloud.firestore {
           'notes',
           'createdAt'
         ])
-        && data.teamName is string
-        && data.teamName.size() >= 1
-        && data.teamName.size() <= 80
-        && data.society is string
+        && isStringInRange(data.teamName, 1, 80)
         && isAllowedSociety(data.society)
-        && data.members is list
-        && data.members.size() >= 1
-        && data.members.size() <= 4
-        && data.reserves is list
-        && data.reserves.size() <= 2
-        && data.leaderName is string
-        && data.leaderName.size() >= 1
-        && data.leaderName.size() <= 100
-        && data.contactPhone is string
-        && data.contactPhone.size() <= 40
-        && data.contactEmail is string
-        && data.contactEmail.size() <= 120
+        && data.autoNamed is bool
+        && isValidMembersList(data.members)
+        && isValidReservesList(data.reserves)
+        && isStringInRange(data.leaderName, 1, 100)
+        && isStringInRange(data.contactPhone, 0, 40)
+        && isStringInRange(data.contactEmail, 0, 120)
+        && (data.contactEmail.size() == 0 || isValidEmail(data.contactEmail))
         && (data.contactPhone.size() >= 5 || data.contactEmail.size() >= 5)
-        && data.notes is string
-        && data.notes.size() <= 500;
+        && isStringInRange(data.notes, 0, 500)
+        && isPositiveInt(data.createdAt);
     }
 
-    // Seznam dovoljenih organizatorjev (urejaš samo v Firebase Console)
+    // Ensures the public summary and private registration created in a public
+    // writeBatch stay strictly synchronized and cannot be created as orphans.
+    function registrationMatchesPublicTeam(regData, pubData) {
+      return regData.keys().hasAll(['teamName', 'society', 'autoNamed', 'members', 'reserves', 'createdAt'])
+        && pubData.keys().hasAll(['teamName', 'society', 'autoNamed', 'membersCount', 'reservesCount', 'createdAt'])
+        && regData.teamName == pubData.teamName
+        && regData.society == pubData.society
+        && regData.autoNamed == pubData.autoNamed
+        && regData.members is list
+        && regData.members.size() == pubData.membersCount
+        && regData.reserves is list
+        && regData.reserves.size() == pubData.reservesCount
+        && regData.createdAt == pubData.createdAt;
+    }
+
+    function hasMatchingNewRegistrationAfter(eventId, regId, pubData) {
+      let regPath = /databases/$(database)/documents/registrationEvents/$(eventId)/registrations/$(regId);
+      return !exists(regPath)
+        && existsAfter(regPath)
+        && registrationMatchesPublicTeam(getAfter(regPath).data, pubData);
+    }
+
+    function hasMatchingNewPublicTeamAfter(eventId, regId, regData) {
+      let pubPath = /databases/$(database)/documents/registrationEvents/$(eventId)/publicTeams/$(regId);
+      return !exists(pubPath)
+        && existsAfter(pubPath)
+        && registrationMatchesPublicTeam(regData, getAfter(pubPath).data);
+    }
+
+    function isValidSummaryMeta(meta) {
+      return meta is map
+        && hasExactFields(meta, ['teamCount', 'memberCount', 'started'])
+        && meta.teamCount is int
+        && meta.teamCount >= 0
+        && meta.teamCount <= 500
+        && meta.memberCount is int
+        && meta.memberCount >= 0
+        && meta.memberCount <= 2000
+        && meta.started is bool;
+    }
+
+    function isValidCloudTournament(data, docId) {
+      return isStringInRange(docId, 1, 128)
+        && hasExactFields(data, [
+          'id',
+          'name',
+          'typeId',
+          'archived',
+          'createdAt',
+          'updatedAt',
+          'updatedBy',
+          'stateJson',
+          'summaryMeta'
+        ])
+        && data.id == docId
+        && isStringInRange(data.name, 1, 160)
+        && isStringInRange(data.typeId, 1, 60)
+        && data.archived is bool
+        && isPositiveInt(data.createdAt)
+        && isPositiveInt(data.updatedAt)
+        && isStringInRange(data.updatedBy, 0, 254)
+        && isStringInRange(data.stateJson, 2, 750000)
+        && isValidSummaryMeta(data.summaryMeta);
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // Dynamic organizer allow-list (managed exclusively in Firebase Console)
     match /organizers/{email} {
-      allow read: if request.auth != null
-        && request.auth.token.email != null
+      allow read: if hasTrustedEmail()
         && request.auth.token.email.lower() == email;
       allow write: if false;
     }
 
-    // Javni dogodki za spletne prijave ekip (npr. #/prijava/<eventId>)
+    // Public team registration events (#/prijava/<eventId>)
     match /registrationEvents/{eventId} {
       allow read: if true;
-      allow write: if isOrganizer();
+      allow create: if isOrganizer()
+        && isValidRegistrationEvent(request.resource.data, eventId);
+      allow update: if isOrganizer()
+        && isValidRegistrationEvent(request.resource.data, eventId)
+        && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isOrganizer();
 
-      // Javni seznam prijavljenih imen ekip in društev (brez kontaktnih podatkov!)
+      // Public team summary list (NO contact info or member names)
       match /publicTeams/{regId} {
         allow read: if true;
-        allow create: if isEventOpen(eventId) && isValidPublicTeam(request.resource.data);
-        allow update, delete: if isOrganizer();
+        allow create: if (
+            isOrganizer() && isValidPublicTeam(request.resource.data)
+          ) || (
+            isEventOpen(eventId)
+            && isValidPublicTeam(request.resource.data)
+            && isReasonableClientTimestamp(request.resource.data.createdAt)
+            && hasMatchingNewRegistrationAfter(eventId, regId, request.resource.data)
+          );
+        allow update: if isOrganizer()
+          && isValidPublicTeam(request.resource.data)
+          && areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOrganizer();
       }
 
-      // Celotne prijave (člani, rezerve, kontakt vodje, opombe) — berljive SAMO organizatorju!
+      // Full private registrations (members, reserves, leader contact, notes) — ORGANIZER ONLY
       match /registrations/{regId} {
-        allow create: if isEventOpen(eventId) && isValidPrivateRegistration(request.resource.data);
-        allow read, update, delete: if isOrganizer();
+        allow read: if isOrganizer();
+        allow create: if (
+            isOrganizer() && isValidPrivateRegistration(request.resource.data)
+          ) || (
+            isEventOpen(eventId)
+            && isValidPrivateRegistration(request.resource.data)
+            && isReasonableClientTimestamp(request.resource.data.createdAt)
+            && hasMatchingNewPublicTeamAfter(eventId, regId, request.resource.data)
+          );
+        allow update: if isOrganizer()
+          && isValidPrivateRegistration(request.resource.data)
+          && areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOrganizer();
       }
     }
 
-    // Varnostne kopije in prenos turnirjev med računalniki — SAMO za organizatorja
+    // Organizer cloud backup & cross-computer tournament transfer — ORGANIZER ONLY
     match /cloudTournaments/{docId} {
-      allow read, write: if isOrganizer();
+      allow read: if isOrganizer();
+      allow create: if isOrganizer()
+        && isValidCloudTournament(request.resource.data, docId);
+      allow update: if isOrganizer()
+        && isValidCloudTournament(request.resource.data, docId)
+        && areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isOrganizer();
     }
 
-    // Privzeto zavrni vse ostalo
+    // Default deny for all other paths
     match /{document=**} {
       allow read, write: if false;
     }

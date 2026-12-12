@@ -1,0 +1,20 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "PGD Trebija organizator",
+        "supportEmail": "matic.stucin@gmail.com",
+        "authorizedRedirectUris": [
+          "https://trebija-organizator.firebaseapp.com/__/auth/handler",
+          "https://cyborneweb.github.io",
+          "http://localhost:5173"
+        ]
+      }
+    }
+  }
+}
