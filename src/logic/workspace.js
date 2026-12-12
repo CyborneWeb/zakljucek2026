@@ -16,12 +16,18 @@ import {
   normalizeName,
 } from './tournament.js';
 import { extractSyncState, validateSyncState } from './sharing.js';
+import {
+  computeCornholeTournamentSummary,
+  createInitialCornholeState,
+  normalizeCornholeState,
+} from './cornholeTournament.js';
 
 export const WORKSPACE_STORAGE_KEY = 'pgd_trebija_organizator_workspace_v1';
 export const LEGACY_STORAGE_KEY = 'pgd_trebija_gamenight_state_v1';
 export const WORKSPACE_VERSION = 1;
 
 export const DEFAULT_TOURNAMENT_TYPE_ID = 'game-night-round-robin';
+export const CORNHOLE_TOURNAMENT_TYPE_ID = 'cornhole-tournament';
 
 /**
  * Registry of supported & planned tournament formats.
@@ -36,6 +42,12 @@ export const TOURNAMENT_TYPES = [
     supportsOfficialPreset: true,
   },
   {
+    id: 'cornhole-tournament',
+    icon: '🎯',
+    available: true,
+    supportsOfficialPreset: false,
+  },
+  {
     id: 'knockout-bracket',
     icon: '🏆',
     available: false,
@@ -44,12 +56,6 @@ export const TOURNAMENT_TYPES = [
   {
     id: 'groups-playoffs',
     icon: '⚡',
-    available: false,
-    supportsOfficialPreset: false,
-  },
-  {
-    id: 'single-game-league',
-    icon: '🎯',
     available: false,
     supportsOfficialPreset: false,
   },
@@ -97,7 +103,9 @@ export function createTournamentRecord({
   const cleanName = normalizeName(name) || 'Nov turnir';
 
   let baseState;
-  if (initialState) {
+  if (cleanType === CORNHOLE_TOURNAMENT_TYPE_ID) {
+    baseState = initialState ? normalizeCornholeState(initialState) : createInitialCornholeState();
+  } else if (initialState) {
     baseState = normalizeTournamentState(initialState);
   } else {
     baseState = createInitialState();
@@ -148,6 +156,36 @@ export function getTournamentStatusInfo(tournament) {
   }
 
   const st = tournament.state;
+
+  if (tournament.typeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+    const chSum = computeCornholeTournamentSummary(st);
+    const winnerRevealed = Boolean(chSum.winnerTeamId && st.winnerRevealed);
+    const winnerName =
+      winnerRevealed && chSum.winnerTeamId
+        ? chSum.teamsById.get(chSum.winnerTeamId)?.name || null
+        : null;
+
+    let status = 'draft';
+    if (tournament.archived) {
+      status = 'archived';
+    } else if (st.started && winnerRevealed) {
+      status = 'finished';
+    } else if (st.started) {
+      status = 'in_progress';
+    }
+
+    return {
+      status,
+      inProgress: status === 'in_progress',
+      memberCount: (st.teams || []).reduce((acc, t) => acc + (t.members?.length || 0), 0),
+      gameCount: 1,
+      groupCount: (st.teams || []).length,
+      playedMatches: chSum.totalPlayedMatches,
+      totalMatches: chSum.totalScheduledMatches,
+      winnerName,
+    };
+  }
+
   const summary = computeTournamentSummary(st);
   const groupsById = new Map((st.groups || []).map((g) => [g.id, g]));
   const winnerRevealed = Boolean(summary.winnerId && st.winnerRevealed);
@@ -224,18 +262,30 @@ export function validateWorkspace(candidate) {
   const tournaments = [];
   for (const item of candidate.tournaments) {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
-    const stateCheck = validateSyncState(item.state);
-    if (!stateCheck.valid) continue;
+    const typeId = isAvailableTournamentType(item.typeId)
+      ? item.typeId
+      : DEFAULT_TOURNAMENT_TYPE_ID;
+
+    let normalizedState = null;
+    if (typeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+      if (!item.state || typeof item.state !== 'object' || !Array.isArray(item.state.teams)) {
+        continue;
+      }
+      normalizedState = normalizeCornholeState(item.state);
+    } else {
+      const stateCheck = validateSyncState(item.state);
+      if (!stateCheck.valid) continue;
+      normalizedState = normalizeTournamentState(stateCheck.state);
+    }
+
     tournaments.push({
       id: item.id,
       name: normalizeName(item.name) || 'Turnir',
-      typeId: isAvailableTournamentType(item.typeId)
-        ? item.typeId
-        : DEFAULT_TOURNAMENT_TYPE_ID,
+      typeId,
       archived: Boolean(item.archived),
       createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : Date.now(),
       updatedAt: Number.isFinite(Number(item.updatedAt)) ? Number(item.updatedAt) : Date.now(),
-      state: normalizeTournamentState(stateCheck.state),
+      state: normalizedState,
     });
   }
 
@@ -312,6 +362,24 @@ export function duplicateTournamentInWorkspace(
 ) {
   const src = (workspace.tournaments || []).find((t) => t.id === sourceId);
   if (!src) return workspace;
+
+  if (src.typeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+    const freshCornhole = {
+      ...createInitialCornholeState(),
+      teams: (src.state.teams || []).map((t) => ({
+        ...t,
+        members: [...(t.members || [])],
+      })),
+      scoring: { ...(src.state.scoring || {}) },
+    };
+    const clone = createTournamentRecord({
+      name: `${src.name} ${copySuffix}`.trim(),
+      typeId: CORNHOLE_TOURNAMENT_TYPE_ID,
+      initialState: freshCornhole,
+      now,
+    });
+    return addTournamentToWorkspace(workspace, clone, { openImmediately: false });
+  }
 
   // Duplicate copies setup (members, games, scoring, rounds) with a clean fresh tournament
   const freshState = {

@@ -5,6 +5,7 @@
  */
 
 import { DEFAULT_SCORING, isValidHexColor, sanitizeGameRounds } from './tournament.js';
+import { normalizeCornholeState } from './cornholeTournament.js';
 
 // 6 uppercase characters, excluding visually ambiguous 0/O and 1/I.
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -58,6 +59,18 @@ export function roomCodeToPeerId(code) {
  * Extract only the synced domain state (excludes any transient UI state).
  */
 export function extractSyncState(state) {
+  if (state?.tournamentTypeId === 'cornhole-tournament') {
+    const clean = normalizeCornholeState(state);
+    return {
+      tournamentName:
+        typeof state?.tournamentName === 'string' && state.tournamentName.trim()
+          ? state.tournamentName.trim()
+          : undefined,
+      tournamentTypeId: 'cornhole-tournament',
+      ...clean,
+    };
+  }
+
   return {
     tournamentName:
       typeof state?.tournamentName === 'string' && state.tournamentName.trim()
@@ -107,6 +120,21 @@ export function extractSyncState(state) {
 export function validateSyncState(candidate) {
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
     return { valid: false, error: 'State must be an object' };
+  }
+
+  if (candidate.tournamentTypeId === 'cornhole-tournament') {
+    if (!Array.isArray(candidate.teams)) {
+      return { valid: false, error: 'Missing teams array' };
+    }
+    for (const t of candidate.teams) {
+      if (!t || typeof t !== 'object' || typeof t.id !== 'string' || typeof t.name !== 'string') {
+        return { valid: false, error: 'Invalid team entry' };
+      }
+    }
+    if (!Array.isArray(candidate.rounds)) {
+      return { valid: false, error: 'Missing rounds array' };
+    }
+    return { valid: true, state: extractSyncState(candidate) };
   }
 
   if (!Array.isArray(candidate.members)) {
