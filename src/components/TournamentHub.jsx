@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { STRINGS, formatCount, PLURALS } from '../strings.sl.js';
 import {
+  CORNHOLE_TOURNAMENT_TYPE_ID,
   DEFAULT_TOURNAMENT_TYPE_ID,
   TOURNAMENT_TYPES,
   getTournamentStatusInfo,
@@ -255,17 +256,39 @@ export function TournamentHub({
         </div>
 
         <div className="hub-card-stats">
-          <span>{formatCount(info.memberCount, PLURALS.member)}</span>
-          <span>•</span>
-          <span>{formatCount(info.gameCount, PLURALS.game)}</span>
-          <span>•</span>
-          <span>{formatCount(info.groupCount, PLURALS.group)}</span>
-          {info.totalMatches > 0 && (
+          {trn.typeId === CORNHOLE_TOURNAMENT_TYPE_ID ? (
             <>
+              <span>{formatCount(info.groupCount, PLURALS.team)}</span>
+              {info.memberCount > 0 && (
+                <>
+                  <span>•</span>
+                  <span>{formatCount(info.memberCount, PLURALS.member)}</span>
+                </>
+              )}
+              {info.totalMatches > 0 && (
+                <>
+                  <span>•</span>
+                  <span>
+                    {STRINGS.tournament.progressLabel(info.playedMatches, info.totalMatches)}
+                  </span>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <span>{formatCount(info.memberCount, PLURALS.member)}</span>
               <span>•</span>
-              <span>
-                {STRINGS.tournament.progressLabel(info.playedMatches, info.totalMatches)}
-              </span>
+              <span>{formatCount(info.gameCount, PLURALS.game)}</span>
+              <span>•</span>
+              <span>{formatCount(info.groupCount, PLURALS.group)}</span>
+              {info.totalMatches > 0 && (
+                <>
+                  <span>•</span>
+                  <span>
+                    {STRINGS.tournament.progressLabel(info.playedMatches, info.totalMatches)}
+                  </span>
+                </>
+              )}
             </>
           )}
         </div>

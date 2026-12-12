@@ -29,6 +29,7 @@ import {
 import { buildPodiumEntries, isResultsSealed } from './logic/podium.js';
 import { openOrDownloadGroupsPdf } from './logic/groupsPdf.js';
 import {
+  CORNHOLE_TOURNAMENT_TYPE_ID,
   LEGACY_STORAGE_KEY,
   WORKSPACE_STORAGE_KEY,
   addTournamentToWorkspace,
@@ -43,6 +44,23 @@ import {
   updateTournamentInWorkspace,
   validateWorkspace,
 } from './logic/workspace.js';
+import {
+  addCornholeTeam,
+  addNextSuddenDeathRound,
+  clearLastPlaceTieBreaker,
+  computeCornholeTournamentSummary,
+  createInitialCornholeState,
+  finalizeCornholeRound,
+  normalizeCornholeState,
+  removeCornholeTeam,
+  resetCornholeProgress,
+  setCornholeMatchResult,
+  setDuelTieBreakerWinner,
+  setSuddenDeathThrowScore,
+  startCornholeTournament,
+  startLastPlaceTieBreaker,
+  updateCornholeTeam,
+} from './logic/cornholeTournament.js';
 import stationLogoUrl from './assets/pgd-logo(1).svg';
 import {
   AnimatedNumber,
@@ -55,6 +73,11 @@ import { useFullscreen } from './hooks/useFullscreen.js';
 import { Header } from './components/Header.jsx';
 import { TournamentNavbar } from './components/TournamentNavbar.jsx';
 import { TournamentHub, CreateTournamentDialog } from './components/TournamentHub.jsx';
+import { CornholeTeamsStep } from './components/CornholeTeamsStep.jsx';
+import {
+  CornholeResultsView,
+  CornholeTournamentView,
+} from './components/CornholeTournamentView.jsx';
 import { MembersStep } from './components/MembersStep.jsx';
 import { GamesStep } from './components/GamesStep.jsx';
 import { GroupsStep } from './components/GroupsStep.jsx';
@@ -80,6 +103,7 @@ const MY_TEAM_PREF_KEY = 'pgd_trebija_gamenight_my_team_v1';
 const EMPTY_SHARE_FALLBACK = createInitialState();
 
 const STEP_ORDER = ['members', 'games', 'groups', 'tournament', 'results'];
+const CORNHOLE_STEP_ORDER = ['teams', 'bracket', 'results'];
 
 const IDLE_SHUFFLE = {
   active: false,
@@ -169,6 +193,12 @@ function formatTimeSl(timestamp) {
 
 function chooseBestSpectatorStep(state) {
   if (!state) return 'members';
+  if (state.tournamentTypeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+    const chSum = computeCornholeTournamentSummary(state);
+    if (chSum.isFinished) return 'results';
+    if (state.started) return 'bracket';
+    return 'teams';
+  }
   const summary = computeTournamentSummary(state);
   if (summary.winnerId || summary.allRegularMatchesPlayed) return 'results';
   if (state.locked && state.games.length > 0) return 'tournament';
@@ -444,23 +474,30 @@ export function App() {
     }
   }, [activeState, activeTournament?.name, showToast]);
 
+  const isCornholeMode = activeState?.tournamentTypeId === CORNHOLE_TOURNAMENT_TYPE_ID;
+
   const summary = useMemo(
-    () => (activeState ? computeTournamentSummary(activeState) : null),
-    [activeState]
+    () => (activeState && !isCornholeMode ? computeTournamentSummary(activeState) : null),
+    [activeState, isCornholeMode]
+  );
+
+  const cornholeSummary = useMemo(
+    () => (activeState && isCornholeMode ? computeCornholeTournamentSummary(activeState) : null),
+    [activeState, isCornholeMode]
   );
 
   // Clear local "My Team" if that team no longer exists in the active tournament
   useEffect(() => {
-    if (!activeState || !myTeamId) return;
+    if (!activeState || isCornholeMode || !myTeamId) return;
     if (activeState.groups.length > 0 && !activeState.groups.some((g) => g.id === myTeamId)) {
       setMyTeamId(null);
     }
-  }, [activeState, myTeamId]);
+  }, [activeState, isCornholeMode, myTeamId]);
 
   // Turn alert: vibrate & toast when the player's own team newly enters an active match
   const seenMyActiveMatchesRef = useRef({ teamId: null, keys: new Set() });
   useEffect(() => {
-    if (!activeState || !myTeamId) {
+    if (!activeState || isCornholeMode || !myTeamId) {
       seenMyActiveMatchesRef.current = { teamId: myTeamId, keys: new Set() };
       return;
     }
@@ -524,10 +561,13 @@ export function App() {
     }
   }, [activeState?.winnerEvent, route.mode]);
 
-  const resultsSealed = useMemo(
-    () => isResultsSealed(summary, activeState, route.mode),
-    [summary, activeState, route.mode]
-  );
+  const resultsSealed = useMemo(() => {
+    if (isCornholeMode) {
+      if (route.mode === 'snapshot') return false;
+      return Boolean(cornholeSummary?.resultsSealed);
+    }
+    return isResultsSealed(summary, activeState, route.mode);
+  }, [isCornholeMode, cornholeSummary, summary, activeState, route.mode]);
 
   // Re-arm the full-screen gate whenever tournament returns to unsealed/in-progress state
   useEffect(() => {
@@ -543,16 +583,25 @@ export function App() {
   );
   const registerLeaderboardRowEl = useFlip(leaderboardOrderKey, !reducedMotion);
 
-  const canAccessGroups = Boolean(activeState && activeState.members.length >= 2);
+  const canAccessGroups = Boolean(
+    activeState && !isCornholeMode && activeState.members.length >= 2
+  );
   const canAccessTournament = Boolean(
-    activeState && activeState.locked && activeState.games.length >= 1
+    activeState && !isCornholeMode && activeState.locked && activeState.games.length >= 1
   );
   const canAccessResults = Boolean(
-    activeState && activeState.locked && activeState.groups.length >= 2
+    activeState &&
+      (isCornholeMode
+        ? activeState.started
+        : activeState.locked && activeState.groups.length >= 2)
   );
 
   function isStepDisabled(step) {
     if (!activeState) return true;
+    if (isCornholeMode) {
+      if (step === 'bracket' || step === 'results') return !activeState.started;
+      return false;
+    }
     if (step === 'groups') return !canAccessGroups;
     if (step === 'tournament') return !canAccessTournament;
     if (step === 'results') return !canAccessResults;
@@ -1105,17 +1154,88 @@ export function App() {
   }
 
   function handleRevealWinner() {
-    if (readOnly || !summary?.winnerId) return;
+    const resolvedWinnerId = isCornholeMode
+      ? cornholeSummary?.winnerTeamId
+      : summary?.winnerId;
+    if (readOnly || !resolvedWinnerId) return;
     const now = Date.now();
     lastSeenWinnerRef.current = now;
     setRevealGateDismissed(false);
     setHostState((prev) => ({
       ...prev,
       winnerRevealed: true,
-      winnerEvent: { winnerId: summary.winnerId, timestamp: now },
+      winnerEvent: { winnerId: resolvedWinnerId, timestamp: now },
     }));
     setActiveStep('results');
     setCelebrationOpen(true);
+  }
+
+  // Cornhole tournament host actions
+  function handleCornholeAddTeam(payload) {
+    if (readOnly || !hostState) return { ok: false };
+    const outcome = addCornholeTeam(hostState, payload);
+    if (outcome.ok) setHostState(outcome.nextState);
+    return outcome;
+  }
+
+  function handleCornholeUpdateTeam(teamId, payload) {
+    if (readOnly || !hostState) return { ok: false };
+    const outcome = updateCornholeTeam(hostState, teamId, payload);
+    if (outcome.ok) setHostState(outcome.nextState);
+    return outcome;
+  }
+
+  function handleCornholeRemoveTeam(teamId) {
+    if (readOnly) return;
+    setHostState((prev) => removeCornholeTeam(prev, teamId));
+  }
+
+  function handleCornholeStart() {
+    if (readOnly || !hostState) return;
+    const outcome = startCornholeTournament(hostState);
+    if (!outcome.ok) return;
+    setHostState(outcome.nextState);
+    setActiveStep('bracket');
+  }
+
+  function handleCornholeSetMatchResult(roundId, mKey, result) {
+    if (readOnly) return;
+    setHostState((prev) => setCornholeMatchResult(prev, roundId, mKey, result));
+  }
+
+  function handleCornholeStartTieBreaker(roundId, mode) {
+    if (readOnly) return;
+    setHostState((prev) => startLastPlaceTieBreaker(prev, roundId, mode));
+  }
+
+  function handleCornholeSetDuelWinner(roundId, winnerId) {
+    if (readOnly) return;
+    setHostState((prev) => setDuelTieBreakerWinner(prev, roundId, winnerId));
+  }
+
+  function handleCornholeSetSdScore(roundId, sdRoundNum, teamId, score) {
+    if (readOnly) return;
+    setHostState((prev) => setSuddenDeathThrowScore(prev, roundId, sdRoundNum, teamId, score));
+  }
+
+  function handleCornholeAddNextSdRound(roundId) {
+    if (readOnly) return;
+    setHostState((prev) => addNextSuddenDeathRound(prev, roundId));
+  }
+
+  function handleCornholeClearTieBreaker(roundId) {
+    if (readOnly) return;
+    setHostState((prev) => clearLastPlaceTieBreaker(prev, roundId));
+  }
+
+  function handleCornholeFinalizeRound(roundId) {
+    if (readOnly || !hostState) return;
+    const outcome = finalizeCornholeRound(hostState, roundId);
+    if (!outcome.ok) return;
+    setHostState(outcome.nextState);
+    if (outcome.finished) {
+      setActiveStep('results');
+    }
   }
 
   // Backup & reset handlers (host only)
@@ -1144,10 +1264,17 @@ export function App() {
       cancelShuffleAnimation();
       lastSeenWinnerRef.current = validated.state.winnerEvent?.timestamp ?? null;
       lastSeenSpinRef.current = validated.state.tieBreakerEvent?.roundId ?? null;
-      setHostState({
-        ...validated.state,
-        groups: ensureGroupColors(validated.state.groups),
-      });
+      if (isCornholeMode && validated.state.tournamentTypeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+        setHostState(normalizeCornholeState(validated.state));
+      } else if (!isCornholeMode && validated.state.tournamentTypeId !== CORNHOLE_TOURNAMENT_TYPE_ID) {
+        setHostState({
+          ...validated.state,
+          groups: ensureGroupColors(validated.state.groups),
+        });
+      } else {
+        showToast(STRINGS.settings.importError, 'error');
+        return;
+      }
       showToast(STRINGS.settings.importSuccess, 'success');
     } catch {
       showToast(STRINGS.settings.importError, 'error');
@@ -1160,6 +1287,11 @@ export function App() {
     setCelebrationOpen(false);
     setRevealGateDismissed(false);
     setActiveSpinEvent(null);
+    if (isCornholeMode) {
+      setHostState((prev) => resetCornholeProgress(prev));
+      setActiveStep('teams');
+      return;
+    }
     setHostState((prev) => ({
       ...prev,
       groups: [],
@@ -1182,6 +1314,11 @@ export function App() {
     setCelebrationOpen(false);
     setRevealGateDismissed(false);
     setActiveSpinEvent(null);
+    if (isCornholeMode) {
+      setHostState(createInitialCornholeState());
+      setActiveStep('teams');
+      return;
+    }
     setHostState(createInitialState());
     setActiveStep('members');
   }
@@ -1225,7 +1362,13 @@ export function App() {
     if (!target) return;
     resetTransientTournamentUi(target.state);
     setWorkspace((prev) => ({ ...prev, activeTournamentId: tournamentId }));
-    setActiveStep(target.state.locked ? chooseBestSpectatorStep(target.state) : 'members');
+    if (target.typeId === CORNHOLE_TOURNAMENT_TYPE_ID) {
+      setActiveStep(
+        chooseBestSpectatorStep({ ...target.state, tournamentTypeId: target.typeId })
+      );
+    } else {
+      setActiveStep(target.state.locked ? chooseBestSpectatorStep(target.state) : 'members');
+    }
   }
 
   function handleOpenCreateTournament() {
@@ -1244,7 +1387,7 @@ export function App() {
     });
     resetTransientTournamentUi(record.state);
     setWorkspace((prev) => addTournamentToWorkspace(prev, record, { openImmediately: true }));
-    setActiveStep('members');
+    setActiveStep(typeId === CORNHOLE_TOURNAMENT_TYPE_ID ? 'teams' : 'members');
     showToast(STRINGS.hub.createdToast(record.name), 'success');
   }
 
@@ -1293,10 +1436,11 @@ export function App() {
     : null;
 
   // Podium entries (Top 3 in reveal order: 3rd -> 2nd -> 1st)
-  const podiumEntries = useMemo(
-    () => (activeState && summary ? buildPodiumEntries(summary, activeState.members) : []),
-    [activeState, summary]
-  );
+  const podiumEntries = useMemo(() => {
+    if (!activeState) return [];
+    if (isCornholeMode) return cornholeSummary?.podiumEntries || [];
+    return summary ? buildPodiumEntries(summary, activeState.members) : [];
+  }, [activeState, isCornholeMode, cornholeSummary, summary]);
 
   const showRevealGate = resultsSealed && !revealGateDismissed && !celebrationOpen;
   const celebrationMode = celebrationOpen && podiumEntries.length > 0
@@ -1355,9 +1499,16 @@ export function App() {
       {activeState && (
         <nav className="stepper-nav no-print" aria-label={STRINGS.steps.navLabel}>
           <div className="stepper-inner" role="tablist">
-            {STEP_ORDER.map((step, idx) => {
+            {(isCornholeMode ? CORNHOLE_STEP_ORDER : STEP_ORDER).map((step, idx) => {
               const disabled = isStepDisabled(step);
               const active = activeStep === step;
+              const label = isCornholeMode
+                ? step === 'teams'
+                  ? STRINGS.cornholeTournament.stepTeams
+                  : step === 'bracket'
+                    ? STRINGS.cornholeTournament.stepBracket
+                    : STRINGS.cornholeTournament.stepResults
+                : STRINGS.steps[step];
               return (
                 <button
                   key={step}
@@ -1369,7 +1520,7 @@ export function App() {
                   onClick={() => setActiveStep(step)}
                 >
                   <span className="step-num">{idx + 1}</span>
-                  <span className="step-label">{STRINGS.steps[step]}</span>
+                  <span className="step-label">{label}</span>
                 </button>
               );
             })}
@@ -1453,8 +1604,57 @@ export function App() {
           </section>
         )}
 
-        {/* Main step views */}
-        {activeState && summary && (
+        {/* Cornhole municipal elimination tournament views */}
+        {activeState && isCornholeMode && cornholeSummary && (
+          <m.div
+            key={`ch-${activeStep}`}
+            className="step-transition"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {(activeStep === 'teams' || !activeState.started) && (
+              <CornholeTeamsStep
+                teams={activeState.teams || []}
+                started={Boolean(activeState.started)}
+                readOnly={readOnly}
+                onAddTeam={handleCornholeAddTeam}
+                onUpdateTeam={handleCornholeUpdateTeam}
+                onRemoveTeam={handleCornholeRemoveTeam}
+                onStartTournament={handleCornholeStart}
+                onGoToTournament={() => setActiveStep('bracket')}
+              />
+            )}
+
+            {activeStep === 'bracket' && activeState.started && (
+              <CornholeTournamentView
+                state={activeState}
+                summary={cornholeSummary}
+                readOnly={readOnly}
+                onSetMatchResult={handleCornholeSetMatchResult}
+                onStartTieBreaker={handleCornholeStartTieBreaker}
+                onSetDuelWinner={handleCornholeSetDuelWinner}
+                onSetSdScore={handleCornholeSetSdScore}
+                onAddNextSdRound={handleCornholeAddNextSdRound}
+                onClearTieBreaker={handleCornholeClearTieBreaker}
+                onFinalizeRound={handleCornholeFinalizeRound}
+              />
+            )}
+
+            {activeStep === 'results' && activeState.started && (
+              <CornholeResultsView
+                summary={cornholeSummary}
+                resultsSealed={resultsSealed}
+                readOnly={readOnly}
+                onOpenCelebration={() => setCelebrationOpen(true)}
+                onRevealWinner={handleRevealWinner}
+              />
+            )}
+          </m.div>
+        )}
+
+        {/* Main step views (Game Night Round-Robin) */}
+        {activeState && !isCornholeMode && summary && (
           <m.div
             key={activeStep}
             className="step-transition"
@@ -1595,7 +1795,7 @@ export function App() {
         onClose={() => setCelebrationOpen(false)}
       />
 
-      {activeState && (
+      {activeState && !isCornholeMode && (
         <TeamInfoDialog
           open={Boolean(inspectedTeamId)}
           group={activeState.groups.find((g) => g.id === inspectedTeamId) || null}
@@ -1613,11 +1813,12 @@ export function App() {
         />
       )}
 
-      {activeState && summary && (
+      {activeState && (summary || cornholeSummary) && (
         <TvModeOverlay
           open={tvModeOpen}
           state={activeState}
           summary={summary}
+          cornholeSummary={cornholeSummary}
           resultsSealed={resultsSealed}
           mode={route.mode}
           shareCode={
@@ -1635,7 +1836,7 @@ export function App() {
         />
       )}
 
-      {activeState && (
+      {activeState && !isCornholeMode && (
         <StationCounterDialog
           open={Boolean(counterRequest)}
           game={
@@ -1689,39 +1890,45 @@ export function App() {
                 wakeLock={wakeLock}
                 onToast={showToast}
               />
-              <LateArrivalDialog
-                open={lateArrivalOpen}
-                onClose={() => setLateArrivalOpen(false)}
-                members={hostState.members}
-                groups={hostState.groups}
-                groupSize={hostState.groupSize}
-                onAddLateMember={handleAddLateMember}
-                onAddLateGroup={handleAddLateGroup}
-              />
-              <BonusPointsDialog
-                open={bonusOpen}
-                onClose={() => setBonusOpen(false)}
-                groups={hostState.groups}
-                summary={summary}
-                bonusPoints={hostState.bonusPoints || []}
-                onAddBonus={handleAddBonusPoint}
-                onRemoveBonus={handleRemoveBonusPoint}
-              />
-              <RenameGroupDialog
-                open={Boolean(renamingGroupId)}
-                group={hostState.groups.find((g) => g.id === renamingGroupId) || null}
-                members={hostState.members}
-                onClose={() => setRenamingGroupId(null)}
-                onConfirmRename={handleCommitRenameGroup}
-              />
+              {!isCornholeMode && (
+                <>
+                  <LateArrivalDialog
+                    open={lateArrivalOpen}
+                    onClose={() => setLateArrivalOpen(false)}
+                    members={hostState.members}
+                    groups={hostState.groups}
+                    groupSize={hostState.groupSize}
+                    onAddLateMember={handleAddLateMember}
+                    onAddLateGroup={handleAddLateGroup}
+                  />
+                  <BonusPointsDialog
+                    open={bonusOpen}
+                    onClose={() => setBonusOpen(false)}
+                    groups={hostState.groups}
+                    summary={summary}
+                    bonusPoints={hostState.bonusPoints || []}
+                    onAddBonus={handleAddBonusPoint}
+                    onRemoveBonus={handleRemoveBonusPoint}
+                  />
+                  <RenameGroupDialog
+                    open={Boolean(renamingGroupId)}
+                    group={hostState.groups.find((g) => g.id === renamingGroupId) || null}
+                    members={hostState.members}
+                    onClose={() => setRenamingGroupId(null)}
+                    onConfirmRename={handleCommitRenameGroup}
+                  />
+                </>
+              )}
               <SettingsDialog
                 open={settingsOpen}
                 onClose={() => setSettingsOpen(false)}
                 scoring={hostState.scoring}
                 onUpdateScoring={(scoring) => setHostState((p) => ({ ...p, scoring }))}
-                games={hostState.games}
+                games={isCornholeMode ? [] : hostState.games}
                 gameRounds={hostState.gameRounds}
-                onUpdateGameRounds={(gameRounds) => setHostState((p) => ({ ...p, gameRounds }))}
+                onUpdateGameRounds={
+                  isCornholeMode ? null : (gameRounds) => setHostState((p) => ({ ...p, gameRounds }))
+                }
                 animationsEnabled={animationsEnabled}
                 osReducedMotion={osReducedMotion}
                 onToggleAnimations={() => setAnimationsEnabled((v) => !v)}

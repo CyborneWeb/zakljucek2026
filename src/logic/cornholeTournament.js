@@ -752,7 +752,7 @@ export function finalizeCornholeRound(state, roundId, now = Date.now()) {
       nextState: {
         ...state,
         rounds: updatedRounds,
-        winnerEvent: { winnerId, timestamp: now },
+        winnerEvent: null,
         winnerRevealed: false,
       },
     };
@@ -845,12 +845,16 @@ export function computeCornholeTournamentSummary(state) {
   const podiumEntries = [...podiumTop]
     .sort((a, b) => b.rank - a.rank)
     .map((p) => ({
+      slot: p.rank,
       rank: p.rank,
-      tier: p.rank === 1 ? 'gold' : p.rank === 2 ? 'silver' : 'bronze',
       groupId: p.teamId,
-      name: p.society ? `${p.name} (${p.society})` : p.name,
+      name: p.name,
+      subtitle: p.society || null,
       points: null,
-      memberNames: p.members || [],
+      members: (p.members || []).map((mName, mIdx) => ({
+        id: `${p.teamId}_m_${mIdx}`,
+        name: mName,
+      })),
       isWinner: p.rank === 1,
     }));
 

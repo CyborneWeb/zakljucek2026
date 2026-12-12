@@ -922,14 +922,18 @@ export function WinnerCelebration({
                       <FlameIcon animated={!reducedMotion} />
                     </div>
                     <h3 className="celebration-winner-name">{championEntry.name}</h3>
-                    <p className="finale-hero-points">
-                      {formatCount(championEntry.points, PLURALS.point)}
-                      {wonViaTieBreaker && (
-                        <span className="finale-tb-note">
-                          {' '}· {STRINGS.celebration.tieBreakerNote}
-                        </span>
-                      )}
-                    </p>
+                    {(championEntry.points !== null && championEntry.points !== undefined) ? (
+                      <p className="finale-hero-points">
+                        {formatCount(championEntry.points, PLURALS.point)}
+                        {wonViaTieBreaker && (
+                          <span className="finale-tb-note">
+                            {' '}· {STRINGS.celebration.tieBreakerNote}
+                          </span>
+                        )}
+                      </p>
+                    ) : championEntry.subtitle ? (
+                      <p className="finale-hero-points">{championEntry.subtitle}</p>
+                    ) : null}
                     {championEntry.members.length > 0 && (
                       <div className="celebration-members">
                         {championEntry.members.map((member, idx) => (
@@ -988,9 +992,13 @@ export function WinnerCelebration({
                             </div>
                           )}
                           <div className="podium-team-name">{entry.name}</div>
-                          <div className="podium-team-points">
-                            {formatCount(entry.points, PLURALS.point)}
-                          </div>
+                          {(entry.points !== null && entry.points !== undefined) ? (
+                            <div className="podium-team-points">
+                              {formatCount(entry.points, PLURALS.point)}
+                            </div>
+                          ) : entry.subtitle ? (
+                            <div className="podium-team-points">{entry.subtitle}</div>
+                          ) : null}
                           {entry.members.length > 0 && (
                             <div className="podium-team-members">
                               {entry.members.map((mItem) => mItem.name).join(', ')}

@@ -5,6 +5,7 @@ import { computeMatchupSuggestions } from '../logic/scheduler.js';
 import { AnimatedNumber, MOTION_TIMINGS } from '../motion.js';
 import { FlameIcon, StationLogo } from './Header.jsx';
 import { MatchGrid } from './TournamentStep.jsx';
+import { CornholeTreeVisualization } from './CornholeTournamentView.jsx';
 
 function formatClockSl(date) {
   try {
@@ -21,6 +22,7 @@ export function TvModeOverlay({
   open,
   state,
   summary,
+  cornholeSummary = null,
   resultsSealed = false,
   mode = 'host',
   shareCode = null,
@@ -33,6 +35,7 @@ export function TvModeOverlay({
   const [intervalMs, setIntervalMs] = useState(MOTION_TIMINGS.tvSlideIntervalMs);
   const [clockText, setClockText] = useState(() => formatClockSl(new Date()));
 
+  const isCornhole = state?.tournamentTypeId === 'cornhole-tournament' && Boolean(cornholeSummary);
   const displayTitle = state?.tournamentName || STRINGS.app.title;
   const groups = state?.groups || [];
   const games = state?.games || [];
@@ -47,10 +50,34 @@ export function TvModeOverlay({
 
   // Build dynamic slide list based on current tournament state
   const slides = useMemo(() => {
-    if (!state || !summary) return [];
+    if (!state) return [];
     if (resultsSealed) {
       return [{ id: 'sealed', type: 'sealed', label: STRINGS.tvMode.slideSealed }];
     }
+
+    if (isCornhole && cornholeSummary) {
+      if (!state.started || cornholeSummary.roundSummaries.length === 0) {
+        return [{ id: 'ch-standby', type: 'ch-standby', label: STRINGS.tvMode.slideStandby }];
+      }
+      const list = [
+        { id: 'ch-tree', type: 'ch-tree', label: STRINGS.cornholeTournament.tvSlideTree },
+        {
+          id: 'ch-round',
+          type: 'ch-round',
+          label: STRINGS.cornholeTournament.tvSlideCurrentRound,
+        },
+      ];
+      if (cornholeSummary.placements.length > 0) {
+        list.push({
+          id: 'ch-placements',
+          type: 'ch-placements',
+          label: STRINGS.cornholeTournament.tvSlidePlacements,
+        });
+      }
+      return list;
+    }
+
+    if (!summary) return [];
     if (groups.length === 0) {
       return [{ id: 'standby', type: 'standby', label: STRINGS.tvMode.slideStandby }];
     }
@@ -73,7 +100,7 @@ export function TvModeOverlay({
       }
     }
     return list;
-  }, [state, summary, resultsSealed, groups.length, games]);
+  }, [state, summary, cornholeSummary, isCornhole, resultsSealed, groups.length, games]);
 
   const safeIndex = slides.length > 0 ? slideIndex % slides.length : 0;
   const activeSlide = slides[safeIndex] || null;
@@ -129,19 +156,24 @@ export function TvModeOverlay({
   }, [open, slides.length, onClose]);
 
   const suggestions = useMemo(() => {
-    if (!open || groups.length < 2 || games.length === 0) return [];
+    if (!open || isCornhole || groups.length < 2 || games.length === 0) return [];
     return computeMatchupSuggestions(groups, games, results, activeMatches);
-  }, [open, groups, games, results, activeMatches]);
+  }, [open, isCornhole, groups, games, results, activeMatches]);
 
-  if (!open || !state || !summary || !activeSlide) return null;
+  if (!open || !state || (!summary && !isCornhole) || !activeSlide) return null;
 
-  const overallPct =
-    summary.totalRegularMatches > 0
-      ? Math.round((summary.totalPlayedMatches / summary.totalRegularMatches) * 100)
-      : 0;
+  const totalPlayed = isCornhole
+    ? cornholeSummary.totalPlayedMatches
+    : summary.totalPlayedMatches;
+  const totalScheduled = isCornhole
+    ? cornholeSummary.totalScheduledMatches
+    : summary.totalRegularMatches;
+  const overallPct = totalScheduled > 0 ? Math.round((totalPlayed / totalScheduled) * 100) : 0;
 
-  const hasAnyPlayed = summary.totalPlayedMatches > 0 || summary.hasBonusPoints;
-  const winnerGroup = summary.winnerId ? groupsById.get(summary.winnerId) : null;
+  const hasAnyPlayed = isCornhole
+    ? totalPlayed > 0
+    : summary.totalPlayedMatches > 0 || summary.hasBonusPoints;
+  const winnerGroup = !isCornhole && summary.winnerId ? groupsById.get(summary.winnerId) : null;
 
   function cycleSpeed() {
     const opts = MOTION_TIMINGS.tvSlideSpeedOptionsMs;
@@ -191,7 +223,7 @@ export function TvModeOverlay({
 
         <div className="tv-center-status">
           <div className="tv-slide-heading">{activeSlide.label}</div>
-          {summary.totalRegularMatches > 0 && !resultsSealed && (
+          {totalScheduled > 0 && !resultsSealed && (
             <div className="tv-overall-progress">
               <div className="tv-progress-track">
                 <div
@@ -200,11 +232,7 @@ export function TvModeOverlay({
                 />
               </div>
               <span className="tv-progress-text">
-                {STRINGS.tournament.progressLabel(
-                  summary.totalPlayedMatches,
-                  summary.totalRegularMatches
-                )}{' '}
-                ({overallPct} %)
+                {STRINGS.tournament.progressLabel(totalPlayed, totalScheduled)} ({overallPct} %)
               </span>
             </div>
           )}
@@ -268,6 +296,135 @@ export function TvModeOverlay({
           key={activeSlide.id}
           className={`tv-slide ${reducedMotion ? '' : 'tv-slide-animated'}`}
         >
+          {/* CORNHOLE TOURNAMENT TV SLIDES */}
+          {activeSlide.type === 'ch-standby' && (
+            <div className="tv-center-card">
+              <p className="tv-eyebrow">{STRINGS.tvMode.standbyEyebrow}</p>
+              <h2 className="tv-hero-title">{displayTitle}</h2>
+              <p className="tv-hero-sub">{STRINGS.tvMode.standbyHint}</p>
+              <div className="tv-standby-stats">
+                <div className="tv-stat-box">
+                  <strong>{(state.teams || []).length}</strong>
+                  <span>{pluralWord((state.teams || []).length, PLURALS.team)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSlide.type === 'ch-tree' && cornholeSummary && (
+            <div className="tv-panel">
+              <CornholeTreeVisualization summary={cornholeSummary} compact />
+            </div>
+          )}
+
+          {activeSlide.type === 'ch-round' && cornholeSummary?.activeRoundSummary && (() => {
+            const rs = cornholeSummary.activeRoundSummary;
+            return (
+              <div className="tv-stations-layout">
+                {rs.remainingMatches.length > 0 && (
+                  <section className="tv-active-section">
+                    <h3 className="tv-section-heading">
+                      {STRINGS.cornholeTournament.remainingHeading} ({rs.remainingMatches.length})
+                    </h3>
+                    <div className="tv-active-grid">
+                      {rs.remainingMatches.slice(0, 6).map((m) => (
+                        <div key={m.key} className="tv-match-card">
+                          <div className="tv-match-teams">
+                            <span className="tv-team-inline">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.aColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.aName}</strong>
+                            </span>
+                            <span className="tv-match-vs">{STRINGS.tournament.vs}</span>
+                            <span className="tv-team-inline">
+                              <span
+                                className="team-color-dot"
+                                style={{ backgroundColor: m.bColor }}
+                                aria-hidden="true"
+                              />
+                              <strong>{m.bName}</strong>
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                <div className="tv-panel">
+                  <div className="tv-table-wrap">
+                    <table className="tv-lb-table">
+                      <thead>
+                        <tr>
+                          <th className="tv-col-rank">{STRINGS.leaderboard.rank}</th>
+                          <th className="tv-col-team">{STRINGS.leaderboard.group}</th>
+                          <th className="tv-col-stat">{STRINGS.leaderboard.winsFull}</th>
+                          <th className="tv-col-stat">{STRINGS.leaderboard.drawsFull}</th>
+                          <th className="tv-col-stat">{STRINGS.leaderboard.lossesFull}</th>
+                          <th className="tv-col-pts">{STRINGS.leaderboard.points}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rs.rows.map((row) => (
+                          <tr key={row.teamId} className="tv-lb-row">
+                            <td className="tv-col-rank">
+                              <span className="tv-rank-badge">{row.rank}</span>
+                            </td>
+                            <td className="tv-col-team">
+                              <div className="tv-team-cell">
+                                <span
+                                  className="team-color-dot team-color-dot-lg"
+                                  style={{ backgroundColor: row.color }}
+                                  aria-hidden="true"
+                                />
+                                <span className="tv-team-name">{row.name}</span>
+                              </div>
+                            </td>
+                            <td className="tv-col-stat">{row.wins}</td>
+                            <td className="tv-col-stat">{row.draws}</td>
+                            <td className="tv-col-stat">{row.losses}</td>
+                            <td className="tv-col-pts">{formatNumberSl(row.points)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {activeSlide.type === 'ch-placements' && cornholeSummary && (
+            <div className="tv-panel">
+              <ol className="ch-placements-list">
+                {cornholeSummary.placements.map((p) => (
+                  <li
+                    key={p.teamId}
+                    className={`ch-placement-row ${p.rank <= 3 ? `placement-top-${p.rank}` : ''}`}
+                    style={{ '--team-color': p.color }}
+                  >
+                    <span className="ch-placement-rank">
+                      {p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : `${p.rank}.`}
+                    </span>
+                    <span
+                      className="team-color-dot team-color-dot-lg"
+                      style={{ backgroundColor: p.color }}
+                      aria-hidden="true"
+                    />
+                    <div className="ch-placement-info">
+                      <div className="ch-placement-title">
+                        <strong>{p.name}</strong>
+                        {p.society && <span className="mini-badge badge-neutral">{p.society}</span>}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
           {/* SEALED SUSPENSE SLIDE */}
           {activeSlide.type === 'sealed' && (
             <div className="tv-center-card tv-sealed-card">

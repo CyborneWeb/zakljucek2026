@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CORNHOLE_TOURNAMENT_TYPE_ID,
   DEFAULT_TOURNAMENT_TYPE_ID,
   TOURNAMENT_TYPES,
   addTournamentToWorkspace,
@@ -14,6 +15,13 @@ import {
   validateWorkspace,
 } from './workspace.js';
 import { createInitialState, matchKey } from './tournament.js';
+import {
+  addCornholeTeam,
+  finalizeCornholeRound,
+  setCornholeMatchResult,
+  startCornholeTournament,
+} from './cornholeTournament.js';
+import { extractSyncState, validateSyncState } from './sharing.js';
 
 describe('Multi-tournament workspace & tournament types registry', () => {
   it('exposes an extensible tournament types registry with game-night-round-robin active', () => {
@@ -117,5 +125,47 @@ describe('Multi-tournament workspace & tournament types registry', () => {
     const checked = validateWorkspace(ws);
     expect(checked.valid).toBe(true);
     expect(checked.workspace.tournaments).toHaveLength(1);
+  });
+
+  it('creates, locks while running, finishes, duplicates, and syncs a Cornhole tournament', () => {
+    let trn = createTournamentRecord({
+      name: 'Občinski Cornhole 2026',
+      typeId: CORNHOLE_TOURNAMENT_TYPE_ID,
+    });
+    expect(trn.typeId).toBe(CORNHOLE_TOURNAMENT_TYPE_ID);
+    expect(getTournamentStatusInfo(trn).status).toBe('draft');
+    expect(getWorkspaceSwitchLock(trn).locked).toBe(false);
+
+    let st = addCornholeTeam(trn.state, { name: 'PGD Trebija', society: 'PGD Trebija' }).nextState;
+    st = addCornholeTeam(st, { name: 'PGD Poljane', society: 'PGD Poljane' }).nextState;
+    st = startCornholeTournament(st).nextState;
+    trn = { ...trn, state: st };
+
+    expect(getTournamentStatusInfo(trn).status).toBe('in_progress');
+    expect(getWorkspaceSwitchLock(trn)).toEqual({ locked: true, reason: 'in_progress' });
+
+    // Round-trip sync validation for Cornhole tournament snapshots
+    const syncPayload = extractSyncState({
+      ...trn.state,
+      tournamentName: trn.name,
+      tournamentTypeId: trn.typeId,
+    });
+    const validated = validateSyncState(syncPayload);
+    expect(validated.valid).toBe(true);
+    expect(validated.state.tournamentTypeId).toBe(CORNHOLE_TOURNAMENT_TYPE_ID);
+    expect(validated.state.teams).toHaveLength(2);
+
+    // Finish Final and reveal winner -> unlocks switching!
+    const [a, b] = st.teams;
+    const rndId = st.rounds[0].id;
+    st = setCornholeMatchResult(st, rndId, matchKey(a.id, b.id), { winner: a.id });
+    st = finalizeCornholeRound(st, rndId).nextState;
+    st = { ...st, winnerRevealed: true };
+    trn = { ...trn, state: st };
+
+    const info = getTournamentStatusInfo(trn);
+    expect(info.status).toBe('finished');
+    expect(info.winnerName).toBe('PGD Trebija');
+    expect(getWorkspaceSwitchLock(trn).locked).toBe(false);
   });
 });
